@@ -8,14 +8,14 @@ from geovectorslib import geod
 from WeatherRoutingTool.config import Config
 
 
-def load_example_config():
-    config_path = Path(__file__).parent / "config.tests.json"
+def load_example_config(config_dir):
+    config_path = Path(config_dir) / "config.tests.json"
     with config_path.open("r") as f:
         return json.load(f), config_path
 
 
-def test_assign_config_from_json():
-    _, config_path = load_example_config()
+def test_assign_config_from_json(config_dir):
+    _, config_path = load_example_config(config_dir)
     config = Config.assign_config(path=config_path, init_mode="from_file")
 
     assert isinstance(config, Config)
@@ -24,8 +24,8 @@ def test_assign_config_from_json():
     assert config.ISOCHRONE_PRUNE_SYMMETRY_AXIS == 'gcr'
 
 
-def test_assign_config_from_dict():
-    config_data, _ = load_example_config()
+def test_assign_config_from_dict(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config = Config.assign_config(init_mode="from_dict", config_dict=config_data)
 
     assert isinstance(config, Config)
@@ -33,8 +33,8 @@ def test_assign_config_from_dict():
     assert config.ISOCHRONE_PRUNE_SYMMETRY_AXIS == 'gcr'
 
 
-def test_invalid_time_raises_error():
-    config_data, _ = load_example_config()
+def test_invalid_time_raises_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["DEPARTURE_TIME"] = "2023-11-11T1111Z"
     with pytest.raises(ValueError) as excinfo:
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
@@ -42,8 +42,8 @@ def test_invalid_time_raises_error():
     assert "'DEPARTURE_TIME/ARRIVAL_TIME' must be in format YYYY-MM-DDTHH:MMZ" in str(excinfo.value)
 
 
-def test_invalid_path_raises_error(tmp_path):
-    config_data, _ = load_example_config()
+def test_invalid_path_raises_error(tmp_path, config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["ROUTE_PATH"] = str(tmp_path / "nonexistent.nc")
 
     with pytest.raises(ValueError) as excinfo:
@@ -52,8 +52,8 @@ def test_invalid_path_raises_error(tmp_path):
     assert "Path doesn't exist" in str(excinfo.value)
 
 
-def test_speedy_alg_validation_fails():
-    config_data, _ = load_example_config()
+def test_speedy_alg_validation_fails(config_dir):
+    config_data, _ = load_example_config(config_dir)
 
     # Set inconsistent values
     config_data["ALGORITHM_TYPE"] = "speedy_isobased"
@@ -64,8 +64,8 @@ def test_speedy_alg_validation_fails():
     assert "If 'ALGORITHM_TYPE' is 'speedy_isobased', 'BOAT_TYPE' has to be 'speedy_isobased'." in str(excinfo.value)
 
 
-def test_genetic_shortest_route_boat_validation_fails():
-    config_data, _ = load_example_config()
+def test_genetic_shortest_route_boat_validation_fails(config_dir):
+    config_data, _ = load_example_config(config_dir)
 
     # Set inconsistent values
     config_data["ALGORITHM_TYPE"] = "genetic_shortest_route"
@@ -77,8 +77,8 @@ def test_genetic_shortest_route_boat_validation_fails():
         excinfo.value)
 
 
-def test_speedy_boat_validation_fails():
-    config_data, _ = load_example_config()
+def test_speedy_boat_validation_fails(config_dir):
+    config_data, _ = load_example_config(config_dir)
 
     # Set inconsistent values
     config_data["BOAT_TYPE"] = "speedy_isobased"
@@ -91,8 +91,8 @@ def test_speedy_boat_validation_fails():
     "'ALGORITHM_TYPE'='genetic_shortest_route' and 'ALGORITHM_TYPE'='speedy_isobased'." in str(excinfo.value)
 
 
-def test_invalid_route_raises_error():
-    config_data, _ = load_example_config()
+def test_invalid_route_raises_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["DEFAULT_ROUTE"] = [54.15, 13.15, 54.56, 200]
 
     with pytest.raises(ValueError) as excinfo:
@@ -101,8 +101,8 @@ def test_invalid_route_raises_error():
     assert "lon_end must be between -180 and 180" in str(excinfo.value)
 
 
-def test_negative_delta_fuel_raises_error():
-    config_data, _ = load_example_config()
+def test_negative_delta_fuel_raises_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["DELTA_FUEL"] = -100
     with pytest.raises(ValueError) as excinfo:
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
@@ -110,8 +110,8 @@ def test_negative_delta_fuel_raises_error():
     assert "'DELTA_FUEL' must be greater than zero" in str(excinfo.value)
 
 
-def test_non_even_router_hdgs_segments_raises_error():
-    config_data, _ = load_example_config()
+def test_non_even_router_hdgs_segments_raises_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["ROUTER_HDGS_SEGMENTS"] = 31
     with pytest.raises(ValueError) as excinfo:
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
@@ -119,8 +119,8 @@ def test_non_even_router_hdgs_segments_raises_error():
     assert "'ROUTER_HDGS_SEGMENTS' must be a positive even integer" in str(excinfo.value)
 
 
-def test_route_map_compatibility():
-    config_data, _ = load_example_config()
+def test_route_map_compatibility(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["DEFAULT_ROUTE"] = [36.192, 13.392, 41.349, 17.188]
     with pytest.raises(ValueError) as excinfo:
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
@@ -128,8 +128,8 @@ def test_route_map_compatibility():
     assert "is outside the defined map bounds" in str(excinfo.value)
 
 
-def test_weather_start_time_compatibility():
-    config_data, _ = load_example_config()
+def test_weather_start_time_compatibility(config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["DEPARTURE_TIME"] = "2022-04-01T11:11Z"
     with pytest.raises(ValueError) as excinfo:
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
@@ -143,8 +143,9 @@ def test_weather_start_time_compatibility():
     (7, None, "waypoints", "waypoints", 2),
     (None, "2025-12-07T00:00Z", "waypoints", "waypoints", 2),
 ])
-def test_boat_speed_arrival_time_waypoint_optimisation_failure(boat_speed, arrival_time, mut_type, cross_type, ierr):
-    config_data, _ = load_example_config()
+def test_boat_speed_arrival_time_waypoint_optimisation_failure(boat_speed, arrival_time, mut_type, cross_type,
+                                                               ierr, config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["BOAT_SPEED"] = boat_speed
     config_data["ARRIVAL_TIME"] = arrival_time
     config_data["GENETIC_MUTATION_TYPE"] = mut_type
@@ -166,8 +167,9 @@ def test_boat_speed_arrival_time_waypoint_optimisation_failure(boat_speed, arriv
     (7, None, "waypoints", "waypoints"),
     (None, "2025-12-07T00:00Z", "waypoints", "waypoints"),
 ])
-def test_boat_speed_arrival_time_waypoint_optimisation_success(boat_speed, arrival_time, mut_type, cross_type, ):
-    config_data, _ = load_example_config()
+def test_boat_speed_arrival_time_waypoint_optimisation_success(boat_speed, arrival_time, mut_type,
+                                                               cross_type, config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["BOAT_SPEED"] = boat_speed
     config_data["ARRIVAL_TIME"] = arrival_time
     config_data["GENETIC_MUTATION_TYPE"] = mut_type
@@ -184,8 +186,8 @@ def test_boat_speed_arrival_time_waypoint_optimisation_success(boat_speed, arriv
     (None, "2025-12-07T00:00Z", "waypoints", "random"),
     (None, "2025-12-07T00:00Z", "random", "waypoints"),
 ])
-def test_boat_speed_arrival_time_speed_optimisation_failure(boat_speed, arrival_time, mut_type, cross_type, ):
-    config_data, _ = load_example_config()
+def test_boat_speed_arrival_time_speed_optimisation_failure(boat_speed, arrival_time, mut_type, cross_type, config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["BOAT_SPEED"] = boat_speed
     config_data["ARRIVAL_TIME"] = arrival_time
     config_data["GENETIC_MUTATION_TYPE"] = mut_type
@@ -203,8 +205,8 @@ def test_boat_speed_arrival_time_speed_optimisation_failure(boat_speed, arrival_
     (7, "2025-12-07T00:00Z", "random", "waypoints"),
     (7, "2025-12-07T00:00Z", "waypoints", "random"),
 ])
-def test_boat_speed_arrival_time_speed_optimisation_success(boat_speed, arrival_time, mut_type, cross_type, ):
-    config_data, _ = load_example_config()
+def test_boat_speed_arrival_time_speed_optimisation_success(boat_speed, arrival_time, mut_type, cross_type, config_dir):
+    config_data, _ = load_example_config(config_dir)
     config_data["BOAT_SPEED"] = boat_speed
     config_data["ARRIVAL_TIME"] = arrival_time
     config_data["GENETIC_MUTATION_TYPE"] = mut_type
@@ -221,9 +223,9 @@ def _gcr_travel_time(config_data, boat_speed=6.0):
     return timedelta(seconds=gcr_distance / boat_speed)
 
 
-def test_travel_time_feasibility_success():
+def test_travel_time_feasibility_success(config_dir):
     """A time window that exactly matches the great circle travel time must validate."""
-    config_data, _ = load_example_config()
+    config_data, _ = load_example_config(config_dir)
     departure = datetime.strptime(config_data["DEPARTURE_TIME"], '%Y-%m-%dT%H:%MZ')
     # Available time equals the minimum required travel time -> still feasible.
     config_data["ARRIVAL_TIME"] = departure + _gcr_travel_time(config_data)
@@ -232,9 +234,9 @@ def test_travel_time_feasibility_success():
     assert isinstance(config, Config)
 
 
-def test_travel_time_feasibility_failure():
+def test_travel_time_feasibility_failure(config_dir):
     """A time window shorter than the great circle travel time must raise an error."""
-    config_data, _ = load_example_config()
+    config_data, _ = load_example_config(config_dir)
     departure = datetime.strptime(config_data["DEPARTURE_TIME"], '%Y-%m-%dT%H:%MZ')
     # Only half of the required travel time is available -> infeasible.
     config_data["ARRIVAL_TIME"] = departure + _gcr_travel_time(config_data) / 2

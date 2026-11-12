@@ -3,11 +3,11 @@ from datetime import datetime, timedelta
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pytest
 import sqlalchemy as db
 from astropy import units as u
 from shapely.geometry import box, LineString, Point
 
-import tests.basic_test_func as basic_test_func
 from WeatherRoutingTool.constraints.route_postprocessing import RoutePostprocessing
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.shipparams import ShipParams
@@ -78,6 +78,13 @@ engine = db.create_engine("sqlite:///gdfDB.sqlite")
 class TestRoutePostprocessing:
     test_seamark_gdf.to_file(f'{"gdfDB.sqlite"}', driver="SQLite", layer="seamark", overwrite=True)
 
+    @pytest.fixture(autouse=True)
+    def _set_dirs(self, config_dir, data_dir, direct_power_boat):
+        """Make the ``config_dir`` and ``data_dir`` fixtures available to the non-test helper methods."""
+        self.config_dir = config_dir
+        self.data_dir = data_dir
+        self.direct_power_boat = direct_power_boat
+
     def generate_test_route_postprocessing_obj(self):
         lats = np.array([40, 50, 60, 70])
         lons = np.array([4, 5, 6, 7])
@@ -127,9 +134,8 @@ class TestRoutePostprocessing:
             starttime_per_step=start_time,
             ship_params_per_step=sp
         )
-        boat = basic_test_func.create_dummy_Direct_Power_Ship("simpleship")
         with engine.connect() as conn:
-            postprocessed_route = RoutePostprocessing(rp, boat, db_engine=conn.connection)
+            postprocessed_route = RoutePostprocessing(rp, self.direct_power_boat, db_engine=conn.connection)
         return postprocessed_route
 
     def test_create_route_segments(self):

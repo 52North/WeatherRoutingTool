@@ -4,13 +4,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import tests.basic_test_func as basic_test_func
 from WeatherRoutingTool.algorithms.genetic.mutation import RandomPlateauMutation
 from WeatherRoutingTool.config import Config
 
 
 @pytest.mark.parametrize("route_length", [40, 41])  # one even and one uneven route length
-def test_variable_plateau_size(route_length):
+def test_variable_plateau_size(route_length, config_dir, constraint_list):
     """
     Test genetic.mutation.RandomPlateauMutation.variable_plateau_size():
 
@@ -20,11 +19,9 @@ def test_variable_plateau_size(route_length):
     The function draws the plateau dimensions randomly, so it is called repeatedly (with a fixed seed) to make sure
     the properties hold for many random draws.
     """
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 1
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     mt = RandomPlateauMutation(config=config, constraints_list=constraint_list)
 

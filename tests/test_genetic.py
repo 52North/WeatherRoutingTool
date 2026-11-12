@@ -9,7 +9,6 @@ import matplotlib.pyplot as pyplot
 import pytest
 from astropy import units as u
 
-import tests.basic_test_func as basic_test_func
 import WeatherRoutingTool.algorithms.genetic.utils as utils
 import WeatherRoutingTool.utils.graphics as graphics
 from WeatherRoutingTool.algorithms.genetic import Genetic
@@ -24,9 +23,8 @@ from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.maps import Map
 
 
-def test_isofuelpatcher_singleton():
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_isofuelpatcher_singleton(config_dir):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     src = [38.851, 4.066, 7]
     dst = [37.901, 8.348, 7]
@@ -40,9 +38,8 @@ def test_isofuelpatcher_singleton():
     assert id(pt_two) == id(pt_one)
 
 
-def test_isofuelpatcher_no_singleton():
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_isofuelpatcher_no_singleton(config_dir):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     src = [38.851, 4.066, 7]
     dst = [37.901, 8.348, 7]
@@ -100,13 +97,11 @@ def get_dummy_route_input(length='long'):
 
 
 @pytest.mark.manual
-def test_random_plateau_mutation(plt):
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_random_plateau_mutation(plt, config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 1
     default_map = Map(32., 15, 36, 29)
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     mt = RandomPlateauMutation(config=config, constraints_list=constraint_list)
     mt.dist = 1e5
@@ -152,12 +147,10 @@ def test_random_plateau_mutation(plt):
 '''
 
 
-def test_random_plateau_mutation_refusal():
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_random_plateau_mutation_refusal(config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 1
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     mt = RandomPlateauMutation(config=config, constraints_list=constraint_list)
     X = get_dummy_route_input(length="short")
@@ -175,13 +168,11 @@ def test_random_plateau_mutation_refusal():
 
 
 @pytest.mark.manual
-def test_bezier_curve_mutation(plt):
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_bezier_curve_mutation(plt, config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 2
     default_map = Map(32., 15, 36, 29)
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     mt = RouteBlendMutation(config=config, constraints_list=constraint_list)
     X = get_dummy_route_input()
@@ -226,12 +217,10 @@ def test_bezier_curve_mutation(plt):
 '''
 
 
-def test_bezier_mutation_refusal():
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_bezier_mutation_refusal(config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 1
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     mt = RouteBlendMutation(config=config, constraints_list=constraint_list)
     mt.min_length = 9
@@ -248,9 +237,8 @@ def test_bezier_mutation_refusal():
 '''
 
 
-def test_configuration_isofuel_patcher():
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_configuration_isofuel_patcher(config_dir):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config_ship = ShipConfig.assign_config(Path(configpath))
 
@@ -263,14 +251,11 @@ def test_configuration_isofuel_patcher():
 
 
 @pytest.mark.manual
-def test_constraint_violation_repair(plt):
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_constraint_violation_repair(plt, config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 2
     default_map = Map(32., 15, 36, 29)
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
-
     patchfn = PatchFactory.get_patcher(
         patch_type="isofuel_singleton",
         config=config,
@@ -308,13 +293,11 @@ def test_constraint_violation_repair(plt):
     assert np.array_equal(new_route[-1], old_route[0, 0][-1])
 
 
-def test_recalculate_speed_for_route():
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_recalculate_speed_for_route(config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.ARRIVAL_TIME = datetime(2025, 4, 2, 11, 11)
     config.DEPARTURE_TIME = datetime(2025, 4, 1, 11, 11)
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     pop = IsoFuelPopulation(
         config=config,
@@ -335,14 +318,12 @@ def test_recalculate_speed_for_route():
 
 
 @pytest.mark.skip(reason="Test needs modified route array.")
-def test_single_point_crossover(plt):
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_single_point_crossover(plt, config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     config.GENETIC_RANDOM_SEED = 2
     default_map = Map(32., 15, 36, 29)
     input_crs = ccrs.PlateCarree()
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
     departure_time = datetime(2025, 4, 1, 11, 11)
 
     X = get_dummy_route_input()
@@ -374,12 +355,10 @@ def test_single_point_crossover(plt):
     plt.saveas = "test_single_point_crossoverr.png"
 
 
-def test_speed_crossover(plt):
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+def test_speed_crossover(plt, config_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     default_map = Map(32., 15, 36, 29)
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
     departure_time = datetime(2025, 4, 1, 11, 11)
 
     X = get_dummy_route_input()
@@ -415,13 +394,11 @@ def test_speed_crossover(plt):
     plt.saveas = "test_speed_crossover.png"
 
 
-def test_spread_velocity(plt):
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
-    routepath = Path(os.path.join(dirname, 'data/'))
+def test_spread_velocity(plt, config_dir, data_dir, constraint_list):
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
+    routepath = Path(data_dir)
     config = Config.assign_config(Path(configpath))
     default_map = [32., 15, 36, 29]
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
 
     min_boat_speed = 3
     max_boat_speed = 15
@@ -500,15 +477,13 @@ def test_smoothen_speed_success(speed_arr, smooth_res):
     assert np.isclose(smooth_arr, smooth_res).all()
 
 
-def test_twopoint_crossover_speed(plt):
+def test_twopoint_crossover_speed(plt, config_dir, constraint_list):
     """
     Test whether TwoPointCrossoverSpeed provides sensible results via monitoring plot.
     """
-    dirname = os.path.dirname(__file__)
-    configpath = os.path.join(dirname, 'config.isofuel_single_route.json')
+    configpath = os.path.join(config_dir, 'config.isofuel_single_route.json')
     config = Config.assign_config(Path(configpath))
     default_map = Map(32., 15, 36, 29)
-    constraint_list = basic_test_func.generate_dummy_constraint_list()
     departure_time = datetime(2025, 4, 1, 11, 11)
 
     X = get_dummy_route_input()
