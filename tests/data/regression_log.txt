@@ -76,5 +76,5 @@
  - WRT.genetic : INFO     Time after minimisation: <duration>
  - WRT.routingalg: INFO     ---------------------------------------------------
  - WRT.routingalg: INFO     Terminating...
- - WRT.genetic : INFO     Best fuel: 17342.1002048888 kg
+ - WRT.genetic : INFO     Best fuel: 17381.868848584527 kg
  - WRT.Routeparams: INFO     Write route parameters to <ROUTE_PATH>/min_fuel_route.json
