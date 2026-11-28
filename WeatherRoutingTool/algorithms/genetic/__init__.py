@@ -226,12 +226,15 @@ class Genetic(RoutingAlg):
 
         # mcdm = MCDM.RMethod(self.objectives)
         mcdm = MCDM.PymoosASF(self.objectives)
+        # best_index refers to res.F and res.X; filtered_best_index refers to filtered_solutions
         best_index = mcdm.get_best_compromise(res.F)
         filtered_solutions = mcdm.get_filtered_solutions()
+        filtered_best_index = mcdm.get_filtered_best_index()
 
         # solutions are only filtered for PymoosASF
         if filtered_solutions is None:
             filtered_solutions = res.F
+            filtered_best_index = best_index
 
         best_route = np.atleast_2d(res.X)[best_index, 0]
 
@@ -249,7 +252,7 @@ class Genetic(RoutingAlg):
             self.plot_convergence(res)
             self.plot_coverage(pop_X=None, best_route=best_route)
             self.plot_speed_coverage(pop_X=None, best_route=best_route)
-            self.plot_objective_space(filtered_solutions, best_index)
+            self.plot_objective_space(filtered_solutions, filtered_best_index)
 
         lats = best_route[:, 0]
         lons = best_route[:, 1]

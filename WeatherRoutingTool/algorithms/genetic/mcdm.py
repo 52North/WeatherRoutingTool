@@ -29,6 +29,11 @@ class MCDM:
         None."""
         pass
 
+    def get_filtered_best_index(self) -> int:
+        """If solutions are filtered before deciding on best compromise, return the index of the best compromise in
+        the filtered solutions otherwise None."""
+        pass
+
 
 class RMethod(MCDM):
     """
@@ -183,6 +188,9 @@ class RMethod(MCDM):
     def get_filtered_solutions(self) -> None:
         return None
 
+    def get_filtered_best_index(self) -> None:
+        return None
+
     def get_rank_sum(self, rank_max: int) -> float:
         """
         Calculate the reciprocal of the harmonic sum for a given rank.
@@ -247,6 +255,7 @@ class RMethod(MCDM):
 
 class PymoosASF(MCDM):
     filtered_solutions: np.ndarray
+    filtered_best_index: int
 
     def __init__(self, objectives: dict[str, int]):
         """
@@ -255,6 +264,7 @@ class PymoosASF(MCDM):
         super().__init__(objectives)
 
         self.filtered_solutions = None
+        self.filtered_best_index = None
 
     def get_best_compromise(self, solutions) -> int:
         """
@@ -264,6 +274,9 @@ class PymoosASF(MCDM):
         best compromise. The pymoo implementation of ASF accepts the inverse of weights that add up to one. Solutions
         are filtered before deciding on the best-compromise solution: solutions with an objective value of 1000 of the
         time function are omitted (see RoutingProblem.get_power for further information).
+
+        The returned index refers to the provided (unfiltered) array. The index of the best compromise in the
+        filtered solutions is available via ``get_filtered_best_index``.
 
         :param solutions: 2D array of objective values where rows are alternative solutions and columns are
           objective values.
@@ -279,7 +292,8 @@ class PymoosASF(MCDM):
         if debug:
             print(f'Original solutions: {solutions}')
 
-        self.filtered_solutions = solutions[~np.isclose(solutions[:, 0], 1000.0)]
+        is_kept = ~np.isclose(solutions[:, 0], 1000.0)
+        self.filtered_solutions = solutions[is_kept]
 
         if debug:
             print(f'Solutions after filtering: {self.filtered_solutions}')
@@ -296,9 +310,15 @@ class PymoosASF(MCDM):
         if debug:
             print(f'ASF Weights: {weights}')
             print(f'ASF Norm Solutions: {self.filtered_solutions}')
-        best_ind = decomp.do(self.filtered_solutions, 1. / weights).argmin()
+        self.filtered_best_index = decomp.do(self.filtered_solutions, 1. / weights).argmin()
+
+        # the ASF is evaluated on the filtered solutions; translate its index back to the provided solutions
+        best_ind = np.flatnonzero(is_kept)[self.filtered_best_index]
 
         return best_ind
 
     def get_filtered_solutions(self) -> np.ndarray:
         return self.filtered_solutions
+
+    def get_filtered_best_index(self) -> int:
+        return self.filtered_best_index
