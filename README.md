@@ -6,6 +6,8 @@ Documentation: https://52north.github.io/WeatherRoutingTool/
 
 Introduction: [WRT-sandbox](https://github.com/52North/WRT-sandbox) [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/52North/WRT-sandbox.git/HEAD?urlpath=%2Fdoc%2Ftree%2FNotebooks/execute-WRT.ipynb)
 
+QGIS Plugin for configuration and visualization: https://github.com/52North/WRT-QGIS
+
 ## Funding
 
 |                                                                                      Project/Logo                                                                                      | Description                                                                                                                                                                                                                                                                                 |
