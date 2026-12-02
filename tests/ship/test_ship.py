@@ -7,6 +7,7 @@ from astropy import units as u
 
 import pytest
 from WeatherRoutingTool.ship.ship_config import ShipConfig
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTErrorCodes
 
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
@@ -181,5 +182,7 @@ def test_invalid_propulsion_efficiency_raises_error(valid_ship_config):
     invalid_config = valid_ship_config.copy()
     # This optional variable has a default, so we add it for the test
     invalid_config["BOAT_PROPULSION_EFFICIENCY"] = 1.1  # > 1
-    with pytest.raises(ValueError, match="'BOAT_PROPULSION_EFFICIENCY' must be between 0 and 1"):
+    with pytest.raises(WRTConfigError, match="'BOAT_PROPULSION_EFFICIENCY' must be between 0 and 1") as excinfo:
         ShipConfig.assign_config(init_mode='from_dict', config_dict=invalid_config)
+
+    assert excinfo.value.code == WRTErrorCodes.CONFIG_INVALID

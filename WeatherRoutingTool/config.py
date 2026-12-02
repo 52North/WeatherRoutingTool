@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from datetime import datetime, timedelta
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional, Self, Union, Dict
 
@@ -11,7 +12,11 @@ import xarray as xr
 from geovectorslib import geod
 from pydantic import BaseModel, Field, field_validator, model_validator, PrivateAttr, ValidationError, ValidationInfo
 
+from WeatherRoutingTool.utils.errors import WRTConfigError
+
 logger = logging.getLogger('WRT.Config')
+
+BUILTIN_SHIPS = ['CBT', 'speedy_isobased', 'direct_power_method']
 
 
 def set_up_logging(info_log_file=None, warnings_log_file=None, debug=False, stream=sys.stdout,
@@ -59,7 +64,7 @@ class Config(BaseModel):
     ] = 'genetic'
     ARRIVAL_TIME: datetime | None = None  # arrival time at destination, format: 'yyyy-mm-ddThh:mmZ'
 
-    BOAT_TYPE: Literal['CBT', 'SAL', 'speedy_isobased', 'direct_power_method'] = 'direct_power_method'
+    BOAT_TYPE: str = 'direct_power_method'
     BOAT_SPEED: float | None = None  # boat speed [m/s]
     BOAT_SPEED_BOUNDARIES: Annotated[list[Union[float, float]], Field(min_length=2, max_length=2)] = [1., 10.]
     # minimum and maximum possible boat speed [m/s]
@@ -161,18 +166,10 @@ class Config(BaseModel):
         """
         try:
             config = cls(**config_data)
-            logger.debug("Config is valid!")
-            return config
         except ValidationError as e:
-            for err in e.errors():
-                logger.info("Config-Validation failed:")
-                loc = err['loc']
-                loc_str = f"'{loc[0]}'" if loc else "<model-level>"
-                logger.info(f" Field: {loc_str},  Error: {err['msg']}")
-                raise
-        except Exception as e:
-            logger.info(f"Could not read config file: {e}")
-            raise
+            raise WRTConfigError.from_validation_error(e) from e
+        logger.debug("Config is valid!")
+        return config
 
     @classmethod
     def assign_config(cls, path: str | Path = None, init_mode='from_file', config_dict=None):
@@ -195,7 +192,7 @@ class Config(BaseModel):
             if path is None:
                 msg = "You chose init_mode = 'from_file' but no path is given"
                 logger.info(msg)
-                raise ValueError(msg)
+                raise WRTConfigError(msg)
             else:
                 if isinstance(path, str):
                     path = Path(path)
@@ -208,15 +205,15 @@ class Config(BaseModel):
             else:
                 msg = f"Given path to config json file '{path}' doesn't exist"
                 logger.info(msg)
-                raise ValueError(msg)
+                raise WRTConfigError(msg)
         elif init_mode == 'from_dict':
             if config_dict is not None:
                 return cls.validate_config(config_dict)
             else:
-                raise ValueError("You chose init_mode = 'from_dict' but config_dict has no value")
+                raise WRTConfigError("You chose init_mode = 'from_dict' but config_dict has no value")
         else:
             msg = f"Init mode '{init_mode}' for config is invalid. Supported options are 'from_file' and 'from_dict'."
-            raise ValueError(msg)
+            raise WRTConfigError(msg)
 
     @field_validator('DEPARTURE_TIME', 'ARRIVAL_TIME', mode='before')
     @classmethod
@@ -312,6 +309,15 @@ class Config(BaseModel):
         if not -180 <= lon_end <= 180:
             raise ValueError(f"lon_end must be between -180 and 180, got {lon_end}")
 
+        return v
+
+    @field_validator('BOAT_TYPE', mode='after')
+    @classmethod
+    def check_ship(cls, v):
+        eps = entry_points(group="WeatherRoutingTool.ship.ship.Boat")
+        plugin_ships = [e.name for e in list(eps)]
+        if v not in BUILTIN_SHIPS + plugin_ships:
+            raise ValueError(f"'{v}' is not a valid ship.")
         return v
 
     @field_validator('CONSTRAINTS_LIST', mode='after')
@@ -592,8 +598,8 @@ class Config(BaseModel):
                 nof_files = len(os.listdir(self.GENETIC_POPULATION_PATH))
                 if nof_files > 1:
                     raise ValueError(
-                        'For pure speed optimisaton, only a single route can be optimised. Your directory contains: ',
-                        nof_files)
+                        'For pure speed optimisaton, only a single route can be optimised. Your directory contains: '
+                        f'{nof_files} files.')
 
         else:
             if self.BOAT_SPEED is None:
