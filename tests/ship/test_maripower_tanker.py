@@ -8,7 +8,6 @@ import xarray as xr
 from astropy import units as u
 from pathlib import Path
 
-import tests.basic_test_func as basic_test_func
 import WeatherRoutingTool.utils.unit_conversion as utils
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship_config import ShipConfig
@@ -21,6 +20,30 @@ try:
     have_maripower = True
 except ModuleNotFoundError:
     pass  # maripower installation is optional
+
+
+@pytest.fixture
+def maripower_tanker(config_dir, data_dir):
+    """
+    Fixture for generating a MariPowerTanker with test weather, courses and depth data.
+
+    :param config_dir: path to config files (``tests/configs``)
+    :type config_dir: str
+    :param data_dir: path to test data (``tests/data``)
+    :type data_dir: str
+    :return: dummy MariPowerTanker
+    :rtype: MariPowerTanker
+    """
+    configpath = os.path.join(config_dir, 'config.tests.json')
+
+    shipconfig = ShipConfig.assign_config(path=configpath)
+    pol = MariPowerTanker(shipconfig)
+    pol.weather_path = os.path.join(data_dir, 'tests_weather_data.nc')
+    pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
+    pol.use_depth_data = True
+    pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')
+    pol.load_data()
+    return pol
 
 
 @pytest.mark.skip(reason="maripower needs update of requirements.")
@@ -38,7 +61,7 @@ class TestMariPowerTanker:
         test whether power is correctly extracted from courses netCDF
     '''
 
-    def test_get_fuel_from_netCDF(self):
+    def test_get_fuel_from_netCDF(self, maripower_tanker):
         lat = np.array([1.1, 2.2, 3.3, 4.4])
         it = np.array([1, 2])
         power = np.array([[1, 4], [3.4, 5.3], [2.1, 6], [1., 5.1]])
@@ -94,7 +117,7 @@ class TestMariPowerTanker:
         ds = xr.Dataset(data_vars, coords, attrs)
         print(ds)
 
-        pol = basic_test_func.create_dummy_Tanker_object()
+        pol = maripower_tanker
         ship_params = pol.extract_params_from_netCDF(ds)
         power_test = ship_params.get_power()
         rpm_test = ship_params.get_rpm()
@@ -174,7 +197,7 @@ class TestMariPowerTanker:
         of magnitude?
     '''
 
-    def test_power_consumption_returned(self):
+    def test_power_consumption_returned(self, maripower_tanker):
         # dummy weather file
         time_single = datetime.strptime('2023-07-20', '%Y-%m-%d')
 
@@ -185,7 +208,7 @@ class TestMariPowerTanker:
         boat_speed = np.full(6, 8) * u.meter / u.second
 
         # dummy course netCDF
-        pol = basic_test_func.create_dummy_Tanker_object()
+        pol = maripower_tanker
         pol.use_depth_data = False
 
         time_test = np.array([time_single, time_single, time_single, time_single, time_single, time_single])
@@ -215,13 +238,13 @@ class TestMariPowerTanker:
         netCDF match properties of original array)
     '''
 
-    def test_get_netCDF_courses_isobased(self):
+    def test_get_netCDF_courses_isobased(self, maripower_tanker):
         lat = np.array([1., 1., 1, 2, 2, 2])
         lon = np.array([4., 4., 4, 3, 3, 3])
         courses = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) * u.degree
         speed = np.array([0.01, 0.02, 0.03, 0.04, 0.05, 0.06]) * u.meter / u.second
 
-        pol = basic_test_func.create_dummy_Tanker_object()
+        pol = maripower_tanker
         time = np.array([datetime(2022, 12, 19), datetime(2022, 12, 19), datetime(2022, 12, 19),
                          datetime(2022, 12, 19) + timedelta(days=360),
                          datetime(2022, 12, 19) + timedelta(days=360),
@@ -262,13 +285,13 @@ class TestMariPowerTanker:
         netCDF match properties of original array) for the genetic algorithm
     '''
 
-    def test_get_netCDF_courses_GA(self):
+    def test_get_netCDF_courses_GA(self, maripower_tanker):
         lat_short = np.array([1, 2, 1])
         lon_short = np.array([4, 4, 1.5])
         courses = np.array([0.1, 0.2, 0.3]) * u.degree
         speed = np.array([0.01, 0.02, 0.03]) * u.meter / u.second
 
-        pol = basic_test_func.create_dummy_Tanker_object()
+        pol = maripower_tanker
         time = np.array([datetime(2022, 12, 19), datetime(2022, 12, 19) + timedelta(days=180),
                          datetime(2022, 12, 19) + timedelta(days=360)])
 
@@ -300,13 +323,13 @@ class TestMariPowerTanker:
         are correctly calculated
     '''
 
-    def test_get_fuel_for_fixed_waypoints(self):
+    def test_get_fuel_for_fixed_waypoints(self, maripower_tanker):
         bs = np.full(3, 6) * u.meter / u.second
         start_time = datetime.strptime("2023-07-20T10:00Z", '%Y-%m-%dT%H:%MZ')
         route_lats = np.array([54.9, 54.7, 54.5, 54.2])
         route_lons = np.array([13.2, 13.4, 13.7, 13.9])
 
-        pol = basic_test_func.create_dummy_Tanker_object()
+        pol = maripower_tanker
         pol.use_depth_data = False
 
         waypoint_dict = RouteParams.get_per_waypoint_coords(route_lons, route_lats, start_time, bs)
@@ -347,7 +370,7 @@ class TestMariPowerTanker:
         east, ellipse generated needs to be shifted towards the left
     '''
 
-    def test_wind_force(self):
+    def test_wind_force(self, maripower_tanker):
         lats = np.full(10, 54.9)  # 37
         lons = np.full(10, 13.2)
         courses = np.linspace(0, 360, 10) * u.degree
@@ -356,7 +379,7 @@ class TestMariPowerTanker:
         time = np.full(10, datetime.strptime("2023-07-20T10:00Z", '%Y-%m-%dT%H:%MZ'))
         bs = np.full(10, 6) * u.meter / u.second
 
-        pol = basic_test_func.create_dummy_Tanker_object()
+        pol = maripower_tanker
         pol.use_depth_data = False
 
         ship_params = pol.get_ship_parameters(courses, lats, lons, time, bs, True)
@@ -377,12 +400,11 @@ class TestMariPowerTanker:
 
         plt.show()
 
-    def test_maripower_via_dict_config(self):
-        dirname = os.path.dirname(__file__)
+    def test_maripower_via_dict_config(self, data_dir):
 
-        weather_path = Path(os.path.join(dirname, 'data/reduced_testdata_weather.nc'))
-        courses_path = Path(os.path.join(dirname, 'data/CoursesRoute.nc'))
-        depth_path = Path(os.path.join(dirname, 'data/reduced_testdata_depth.nc'))
+        weather_path = Path(os.path.join(data_dir, 'reduced_testdata_weather.nc'))
+        courses_path = Path(os.path.join(data_dir, 'CoursesRoute.nc'))
+        depth_path = Path(os.path.join(data_dir, 'reduced_testdata_depth.nc'))
 
         drought_aft = 10 * u.meter
         drought_fore = 10 * u.meter
@@ -417,3 +439,51 @@ class TestMariPowerTanker:
         assert pol.hydro_model.Roughness_Distribution_Level == roughness_distr
         assert pol.hydro_model.Roughness_Level == roughness_lev
         assert pol.use_depth_data
+
+    '''
+        DIRECT POWER METHOD: compare wind resistance and power from the Direct Power Method to results from maripower.
+
+        - relative difference of wind direction and boat course is changing in steps of 10 degrees
+        - effect from wave resistance is turned of for maripower; all other resistances are considerd by maripower
+    '''
+
+    @pytest.mark.skip(reason="maripower needs update of requirements.")
+    # @pytest.mark.skipif(not have_maripower, reason="maripower is not installed")
+    @pytest.mark.manual
+    def test_compare_wind_resistance_to_maripower(self, maripower_tanker, direct_power_boat_manual):
+        lats = np.full(10, 54.9)  # 37
+        lons = np.full(10, 13.2)
+        courses = np.linspace(0, 360, 10) * u.degree
+        courses_rad = utils.degree_to_pmpi(courses)
+
+        time = np.full(10, datetime.strptime("2023-07-20T10:00Z", '%Y-%m-%dT%H:%MZ'))
+        bs = np.full(10, 7.7) * u.meter / u.second
+
+        pol_maripower = maripower_tanker
+        pol_maripower.set_ship_property('WaveForcesFactor', 0)
+
+        pol_maripower.use_depth_data = False
+        ship_params_maripower = pol_maripower.get_ship_parameters(courses, lats, lons, time, bs, True)
+        rwind_maripower = ship_params_maripower.get_rwind()
+        P_maripower = ship_params_maripower.get_power()
+
+        ship_params_simple = direct_power_boat_manual.get_ship_parameters(courses, lats, lons, time, bs)
+        r_wind_simple = ship_params_simple.get_rwind()
+        P_simple = ship_params_simple.get_power()
+
+        fig, axes = plt.subplots(1, 2, subplot_kw={'projection': 'polar'})
+
+        axes[0].plot(courses_rad, rwind_maripower, label="maripower")
+        axes[0].plot(courses_rad, r_wind_simple, label="Fujiwara")
+        axes[0].legend(loc="upper right")
+        for ax in axes.flatten():
+            ax.set_rlabel_position(-22.5)  # Move radial labels away from plotted line
+            ax.set_theta_zero_location("S")
+            ax.grid(True)
+        axes[0].set_title("Wind resistance", va='bottom')
+
+        axes[1].plot(courses_rad, P_maripower, label="maripower")
+        axes[1].plot(courses_rad, P_simple, label="DPM")
+        axes[1].set_title("Power", va='top')
+        axes[0].legend(loc="upper right")
+        plt.show()

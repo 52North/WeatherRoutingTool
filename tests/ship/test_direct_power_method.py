@@ -1,12 +1,12 @@
+import os
 from datetime import datetime
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+import xarray as xr
 from astropy import units as u
 
-import tests.basic_test_func as basic_test_func
-import WeatherRoutingTool.utils.unit_conversion as utils
 import WeatherRoutingTool.utils.graphics as graphics
 
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
@@ -31,11 +31,10 @@ class TestDPM:
     '''
 
     @pytest.mark.parametrize("DeltaR,speed,design_power", [(5000, 6, 6502000 * 0.75)])
-    def test_get_power_for_direct_power_method(self, DeltaR, speed, design_power):
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
+    def test_get_power_for_direct_power_method(self, DeltaR, speed, design_power, direct_power_boat):
         P = DeltaR * speed / 0.63 + design_power
 
-        Ptest = pol.get_power(5000 * u.N)
+        Ptest = direct_power_boat.get_power(5000 * u.N)
         assert P == Ptest.value
         assert 'W' == Ptest.unit
 
@@ -44,19 +43,17 @@ class TestDPM:
         calculated from u_wind and v_wind
     '''
 
-    def test_get_wind_dir(self):
+    def test_get_wind_dir(self, direct_power_boat):
         wind_dir = np.array([30, 120, 210, 300]) * u.degree
         absv = 20
         courses = np.array([10, 10, 20, 20]) * u.degree
         rel_wind_dir = np.array([20, 110, 170, 70]) * u.degree
 
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
-
         v_wind = -absv * np.cos(np.radians(wind_dir)) * u.meter / u.second
         u_wind = -absv * np.sin(np.radians(wind_dir)) * u.meter / u.second
 
-        true_wind_dir = pol.get_wind_dir(u_wind, v_wind)
-        true_wind_dir = pol.get_relative_wind_dir(courses, true_wind_dir)
+        true_wind_dir = direct_power_boat.get_wind_dir(u_wind, v_wind)
+        true_wind_dir = direct_power_boat.get_relative_wind_dir(courses, true_wind_dir)
 
         assert np.all((rel_wind_dir - true_wind_dir) < 0.0001 * u.degree)
 
@@ -65,14 +62,13 @@ class TestDPM:
         values of wind speed and wind dir
     '''
 
-    def test_get_apparent_wind(self):
+    def test_get_apparent_wind(self, direct_power_boat):
         wind_dir = np.array([0, 45, 90, 135, 180]) * u.degree
         wind_speed = np.array([10, 10, 10, 10, 10]) * u.meter / u.second
         wind_speed_test = np.array([16, 14.86112, 11.66190, 7.15173, 4]) * u.meter / u.second
         wind_dir_test = np.array([0, 28.41, 59.04, 98.606, 180]) * u.degree
 
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
-        wind_result = pol.get_apparent_wind(wind_speed, wind_dir)
+        wind_result = direct_power_boat.get_apparent_wind(wind_speed, wind_dir)
 
         for i in range(0, 4):
             assert abs(wind_result['app_wind_speed'][i] - wind_speed_test[i]) < 0.01 * u.meter / u.second
@@ -83,12 +79,11 @@ class TestDPM:
     '''
 
     @pytest.mark.manual
-    def test_get_apparent_wind_polar_plot(self):
+    def test_get_apparent_wind_polar_plot(self, direct_power_boat):
         wind_dir = np.linspace(0, 180, 19) * u.degree
         wind_speed = np.full(19, 10) * u.meter / u.second
 
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
-        wind_result = pol.get_apparent_wind(wind_speed, wind_dir)
+        wind_result = direct_power_boat.get_apparent_wind(wind_speed, wind_dir)
 
         fig, axes = plt.subplots(subplot_kw={'projection': 'polar'})
         axes.plot(np.radians(wind_dir), wind_speed, label="true wind")
@@ -103,9 +98,8 @@ class TestDPM:
         are supplied
     '''
 
-    def test_calculate_geometry_simple_method(self):
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
-        pol.load_data()
+    def test_calculate_geometry_simple_method(self, direct_power_boat):
+        direct_power_boat.load_data()
 
         hbr = 30 * u.meter
         breadth = 32 * u.meter
@@ -121,27 +115,26 @@ class TestDPM:
         Ayv = 4248 * u.meter * u.meter
         Aod = 378 * u.meter * u.meter
 
-        assert pol.hbr == hbr
-        assert pol.breadth == breadth
-        assert pol.length == length
-        assert pol.ls1 == ls1
-        assert pol.ls2 == ls2
-        assert pol.bs1 == bs1
-        assert pol.hs1 == hs1
-        assert pol.hs2 == hs2
-        assert pol.cmc == cmc
-        assert pol.hc == hc
-        assert pol.Axv == Axv
-        assert pol.Ayv == Ayv
-        assert pol.Aod == Aod
+        assert direct_power_boat.hbr == hbr
+        assert direct_power_boat.breadth == breadth
+        assert direct_power_boat.length == length
+        assert direct_power_boat.ls1 == ls1
+        assert direct_power_boat.ls2 == ls2
+        assert direct_power_boat.bs1 == bs1
+        assert direct_power_boat.hs1 == hs1
+        assert direct_power_boat.hs2 == hs2
+        assert direct_power_boat.cmc == cmc
+        assert direct_power_boat.hc == hc
+        assert direct_power_boat.Axv == Axv
+        assert direct_power_boat.Ayv == Ayv
+        assert direct_power_boat.Aod == Aod
 
     '''
         DIRECT POWER METHOD: check whether ship geometry parameters are set correctly if manual values are supplied
     '''
 
-    def test_calculate_geometry_manual_method(self):
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('manualship')
-        pol.load_data()
+    def test_calculate_geometry_manual_method(self, direct_power_boat_manual):
+        direct_power_boat_manual.load_data()
 
         hbr = 30 * u.meter
         breadth = 32 * u.meter
@@ -157,33 +150,32 @@ class TestDPM:
         Ayv = 1910 * u.meter * u.meter
         Aod = 529 * u.meter * u.meter
 
-        assert pol.hbr == hbr
-        assert pol.breadth == breadth
-        assert pol.length == length
-        assert pol.ls1 == ls1
-        assert pol.ls2 == ls2
-        assert pol.bs1 == bs1
-        assert pol.hs1 == hs1
-        assert pol.hs2 == hs2
-        assert pol.cmc == cmc
-        assert pol.hc == hc
-        assert pol.Axv == Axv
-        assert pol.Ayv == Ayv
-        assert pol.Aod == Aod
+        assert direct_power_boat_manual.hbr == hbr
+        assert direct_power_boat_manual.breadth == breadth
+        assert direct_power_boat_manual.length == length
+        assert direct_power_boat_manual.ls1 == ls1
+        assert direct_power_boat_manual.ls2 == ls2
+        assert direct_power_boat_manual.bs1 == bs1
+        assert direct_power_boat_manual.hs1 == hs1
+        assert direct_power_boat_manual.hs2 == hs2
+        assert direct_power_boat_manual.cmc == cmc
+        assert direct_power_boat_manual.hc == hc
+        assert direct_power_boat_manual.Axv == Axv
+        assert direct_power_boat_manual.Ayv == Ayv
+        assert direct_power_boat_manual.Aod == Aod
 
     '''
         DIRECT POWER METHOD: check for reasonable behaviour of wind coefficient C_AA
     '''
 
     @pytest.mark.manual
-    def test_wind_coeff(self):
+    def test_wind_coeff(self, direct_power_boat_manual):
         u_wind_speed = np.full(19, 0) * u.meter / u.second
         v_wind_speed = np.full(19, -10) * u.meter / u.second
 
         courses = np.linspace(0, 180, 19) * u.degree
 
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('manualship')
-        r_wind = pol.get_wind_resistance(u_wind_speed, v_wind_speed, courses)
+        r_wind = direct_power_boat_manual.get_wind_resistance(u_wind_speed, v_wind_speed, courses)
 
         with plt.rc_context({'text.usetex': True}):
             fig, ax = plt.subplots(figsize=(12, 8), dpi=96)
@@ -197,7 +189,7 @@ class TestDPM:
     '''
 
     @pytest.mark.manual
-    def test_wind_resistance(self):
+    def test_wind_resistance(self, direct_power_boat_manual):
         u_wind_speed = np.full(19, 0) * u.meter / u.second
         v_wind_speed = np.full(19, -10) * u.meter / u.second
 
@@ -205,8 +197,7 @@ class TestDPM:
         courses_rad = np.radians(courses)
         courses = courses * u.degree
 
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('manualship')
-        r_wind = pol.get_wind_resistance(u_wind_speed, v_wind_speed, courses)
+        r_wind = direct_power_boat_manual.get_wind_resistance(u_wind_speed, v_wind_speed, courses)
 
         fig, axes = plt.subplots(1, 2, subplot_kw={'projection': 'polar'})
 
@@ -220,55 +211,6 @@ class TestDPM:
         axes[0].set_title("Power", va='bottom')
         axes[1].set_title("Wind resistence", va='top')
 
-        plt.show()
-
-    '''
-        DIRECT POWER METHOD: compare wind resistance and power from the Direct Power Method to results from maripower.
-
-        - relative difference of wind direction and boat course is changing in steps of 10 degrees
-        - effect from wave resistance is turned of for maripower; all other resistances are considerd by maripower
-    '''
-
-    @pytest.mark.skip(reason="maripower needs update of requirements.")
-    # @pytest.mark.skipif(not have_maripower, reason="maripower is not installed")
-    @pytest.mark.manual
-    def test_compare_wind_resistance_to_maripower(self):
-        lats = np.full(10, 54.9)  # 37
-        lons = np.full(10, 13.2)
-        courses = np.linspace(0, 360, 10) * u.degree
-        courses_rad = utils.degree_to_pmpi(courses)
-
-        time = np.full(10, datetime.strptime("2023-07-20T10:00Z", '%Y-%m-%dT%H:%MZ'))
-        bs = np.full(10, 7.7) * u.meter / u.second
-
-        pol_maripower = basic_test_func.create_dummy_Tanker_object()
-        pol_maripower.set_ship_property('WaveForcesFactor', 0)
-
-        pol_maripower.use_depth_data = False
-        ship_params_maripower = pol_maripower.get_ship_parameters(courses, lats, lons, time, bs, True)
-        rwind_maripower = ship_params_maripower.get_rwind()
-        P_maripower = ship_params_maripower.get_power()
-
-        pol_simple = basic_test_func.create_dummy_Direct_Power_Ship('manualship')
-        ship_params_simple = pol_simple.get_ship_parameters(courses, lats, lons, time, bs)
-        r_wind_simple = ship_params_simple.get_rwind()
-        P_simple = ship_params_simple.get_power()
-
-        fig, axes = plt.subplots(1, 2, subplot_kw={'projection': 'polar'})
-
-        axes[0].plot(courses_rad, rwind_maripower, label="maripower")
-        axes[0].plot(courses_rad, r_wind_simple, label="Fujiwara")
-        axes[0].legend(loc="upper right")
-        for ax in axes.flatten():
-            ax.set_rlabel_position(-22.5)  # Move radial labels away from plotted line
-            ax.set_theta_zero_location("S")
-            ax.grid(True)
-        axes[0].set_title("Wind resistance", va='bottom')
-
-        axes[1].plot(courses_rad, P_maripower, label="maripower")
-        axes[1].plot(courses_rad, P_simple, label="DPM")
-        axes[1].set_title("Power", va='top')
-        axes[0].legend(loc="upper right")
         plt.show()
 
     def test_dpm_via_dict_config(self):
@@ -315,12 +257,12 @@ class TestDPM:
         assert pol.Ayv == Ayv
         assert pol.Aod == Aod
 
-    def test_validate_parameters(self):
+    def test_validate_parameters(self, direct_power_boat):
         """
         Test that the validate_parameters method directly identifies and raises an error for dummy values (-99).
         """
         # Create a boat object with dummy values
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
+        pol = direct_power_boat
         pol.Axv = -99 * u.meter * u.meter
         pol.hs1 = -99 * u.meter
 
@@ -363,3 +305,80 @@ class TestDPM:
         except ValueError:
             # If we get here, there was an unexpected ValueError
             assert False, "Valid parameters should not raise ValueError"
+
+    '''
+        check whether values of weather data are correctly read from file
+    '''
+
+    def test_evaluate_weather_for_direct_power_method(self, data_dir, direct_power_boat):
+        # dummy weather file
+        print('DATA_DIR: ', data_dir)
+        weather_data = xr.open_dataset(os.path.join(data_dir, 'tests_weather_data.nc'))
+        # git print(f'time: {weather_data["time"].min()} - {weather_data["time"].max()}')
+        # print(f'lat: {weather_data["latitude"].min().to_numpy()} - {weather_data["latitude"].max().to_numpy()}')
+        # print(f'lon: {weather_data["longitude"].min().to_numpy()} - {weather_data["longitude"].max().to_numpy()}')
+
+        time_single = datetime.strptime('2025-04-01T09:00:00', '%Y-%m-%dT%H:%M:%S')
+
+        # courses test file
+        courses_test = np.array([0, 180, 0, 180, 180, 0]) * u.degree
+        lat_test = np.array([38.3, 38.3, 38.6, 39.6, 39.9, 39.9])
+        lon_test = np.array([13.3, 13.3, 13.6, 14., 14.9, 13.9])
+        time_test = np.array([time_single, time_single, time_single, time_single, time_single, time_single])
+        speed = np.full(6, 6) * u.meter / u.second
+
+        # dummy course netCDF
+        ship_params = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed)
+        ship_params.print()
+
+        for i in range(0, 6):
+            ship_params.wave_direction[i] = np.nan_to_num(ship_params.wave_direction[i])
+            wavedir_data = weather_data['VMDR'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+                                                    method='nearest', drop=False).fillna(0).to_numpy()
+
+            ship_params.wave_height[i] = np.nan_to_num(ship_params.wave_height[i])
+            waveheight_data = weather_data['VHM0'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+                                                       method='nearest', drop=False).fillna(0).to_numpy()
+            ship_params.wave_period[i] = np.nan_to_num(ship_params.wave_period[i])
+            waveperiod_data = weather_data['VTPK'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+                                                       method='nearest', drop=False).fillna(0).to_numpy()
+
+            assert abs(ship_params.wave_direction[i].value - wavedir_data) < 0.0001
+            assert abs(ship_params.wave_height[i].value - waveheight_data) < 0.0001
+            assert abs(ship_params.wave_period[i].value - waveperiod_data) < 0.0001
+
+        speed_test = float(weather_data['v-component_of_wind_height_above_ground'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i], height_above_ground=10,
+            method='nearest', drop=False).to_numpy())
+        uwind_test = float(weather_data['u-component_of_wind_height_above_ground'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i], height_above_ground=10,
+            method='nearest', drop=False).to_numpy())
+        utotal_test = float(weather_data['utotal'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+            method='nearest', drop=False).fillna(0).to_numpy()[0])
+        vtotal_test = float(weather_data['vtotal'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+            method='nearest', drop=False).fillna(0).to_numpy()[0])
+        pressure_test = float(weather_data['Pressure_reduced_to_MSL_msl'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+            method='nearest', drop=False).to_numpy())
+        thetao_test = float(weather_data['thetao'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+            method='nearest', drop=False).fillna(0).to_numpy()[0])
+        salinity_test = float(weather_data['so'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+            method='nearest', drop=False).fillna(0).to_numpy()[0])
+        salinity_test = salinity_test * 0.001
+        air_temp_test = float(weather_data['Temperature_surface'].sel(
+            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+            method='nearest', drop=False).to_numpy())
+        air_temp_test = air_temp_test - 273.15
+
+        assert abs(ship_params.v_wind_speed[i].value - speed_test) < 0.00001
+        assert abs(ship_params.u_wind_speed[i].value - uwind_test) < 0.00001
+        assert abs(ship_params.u_currents[i].value - utotal_test) < 0.00001
+        assert abs(ship_params.v_currents[i].value - vtotal_test) < 0.00001
+        assert abs(ship_params.pressure[i].value - pressure_test) < 0.01
+        assert abs(ship_params.water_temperature[i].value - thetao_test) < 0.00001
+        assert abs(ship_params.salinity[i].value - salinity_test) < 0.00001
+        assert abs(ship_params.air_temperature[i].value - air_temp_test) < 0.0001

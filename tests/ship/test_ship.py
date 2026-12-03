@@ -9,7 +9,6 @@ import pytest
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTErrorCodes
 
-import tests.basic_test_func as basic_test_func
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
 
@@ -147,110 +146,40 @@ class TestShip:
         assert sp_test.status == status[idx]
         assert sp_test.message == message[idx]
 
-    '''
-        check whether values of weather data are correctly read from file
-    '''
 
-    def test_evaluate_weather_for_direct_power_method(self):
-        # dummy weather file
-        dirname = os.path.dirname(__file__)
-        weather_data = xr.open_dataset(os.path.join(dirname, 'data/tests_weather_data.nc'))
-        # git print(f'time: {weather_data["time"].min()} - {weather_data["time"].max()}')
-        # print(f'lat: {weather_data["latitude"].min().to_numpy()} - {weather_data["latitude"].max().to_numpy()}')
-        # print(f'lon: {weather_data["longitude"].min().to_numpy()} - {weather_data["longitude"].max().to_numpy()}')
+@pytest.fixture
+def valid_ship_config(data_dir):
+    """
+    A minimal valid ship config to use as a base.
 
-        time_single = datetime.strptime('2025-04-01T09:00:00', '%Y-%m-%dT%H:%M:%S')
-
-        # courses test file
-        courses_test = np.array([0, 180, 0, 180, 180, 0]) * u.degree
-        lat_test = np.array([38.3, 38.3, 38.6, 39.6, 39.9, 39.9])
-        lon_test = np.array([13.3, 13.3, 13.6, 14., 14.9, 13.9])
-        time_test = np.array([time_single, time_single, time_single, time_single, time_single, time_single])
-        speed = np.full(6, 6) * u.meter / u.second
-
-        # dummy course netCDF
-        pol = basic_test_func.create_dummy_Direct_Power_Ship('simpleship')
-
-        ship_params = pol.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed)
-        ship_params.print()
-
-        for i in range(0, 6):
-            ship_params.wave_direction[i] = np.nan_to_num(ship_params.wave_direction[i])
-            wavedir_data = weather_data['VMDR'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-                                                    method='nearest', drop=False).fillna(0).to_numpy()
-
-            ship_params.wave_height[i] = np.nan_to_num(ship_params.wave_height[i])
-            waveheight_data = weather_data['VHM0'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-                                                       method='nearest', drop=False).fillna(0).to_numpy()
-            ship_params.wave_period[i] = np.nan_to_num(ship_params.wave_period[i])
-            waveperiod_data = weather_data['VTPK'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-                                                       method='nearest', drop=False).fillna(0).to_numpy()
-
-            assert abs(ship_params.wave_direction[i].value - wavedir_data) < 0.0001
-            assert abs(ship_params.wave_height[i].value - waveheight_data) < 0.0001
-            assert abs(ship_params.wave_period[i].value - waveperiod_data) < 0.0001
-
-        speed_test = float(weather_data['v-component_of_wind_height_above_ground'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i], height_above_ground=10,
-            method='nearest', drop=False).to_numpy())
-        uwind_test = float(weather_data['u-component_of_wind_height_above_ground'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i], height_above_ground=10,
-            method='nearest', drop=False).to_numpy())
-        utotal_test = float(weather_data['utotal'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        vtotal_test = float(weather_data['vtotal'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        pressure_test = float(weather_data['Pressure_reduced_to_MSL_msl'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).to_numpy())
-        thetao_test = float(weather_data['thetao'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        salinity_test = float(weather_data['so'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        salinity_test = salinity_test * 0.001
-        air_temp_test = float(weather_data['Temperature_surface'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).to_numpy())
-        air_temp_test = air_temp_test - 273.15
-
-        assert abs(ship_params.v_wind_speed[i].value - speed_test) < 0.00001
-        assert abs(ship_params.u_wind_speed[i].value - uwind_test) < 0.00001
-        assert abs(ship_params.u_currents[i].value - utotal_test) < 0.00001
-        assert abs(ship_params.v_currents[i].value - vtotal_test) < 0.00001
-        assert abs(ship_params.pressure[i].value - pressure_test) < 0.01
-        assert abs(ship_params.water_temperature[i].value - thetao_test) < 0.00001
-        assert abs(ship_params.salinity[i].value - salinity_test) < 0.00001
-        assert abs(ship_params.air_temperature[i].value - air_temp_test) < 0.0001
+    :param data_dir: path to the directory with the test data (``tests/data``)
+    :type data_dir: str
+    :return: ship config dictionary
+    :rtype: dict
+    """
+    return {
+        "BOAT_BREADTH": 20,
+        "BOAT_FUEL_RATE": 10,
+        "BOAT_HBR": 5,
+        "BOAT_LENGTH": 100,
+        "BOAT_SMCR_POWER": 5000,
+        "BOAT_SPEED": 10,
+        "BOAT_SMCR_SPEED": 6,
+        "WEATHER_DATA": os.path.join(data_dir, "reduced_testdata_weather.nc")
+    }
 
 
-# A minimal valid ship config to use as a base
-VALID_SHIP_CONFIG = {
-    "BOAT_BREADTH": 20,
-    "BOAT_FUEL_RATE": 10,
-    "BOAT_HBR": 5,
-    "BOAT_LENGTH": 100,
-    "BOAT_SMCR_POWER": 5000,
-    "BOAT_SPEED": 10,
-    "BOAT_SMCR_SPEED": 6,
-    "WEATHER_DATA": "tests/data/reduced_testdata_weather.nc"
-}
-
-
-def test_valid_ship_config_initialization():
+def test_valid_ship_config_initialization(valid_ship_config):
     """Tests that a valid ship config does not raise an exception."""
     try:
-        ShipConfig.assign_config(init_mode='from_dict', config_dict=VALID_SHIP_CONFIG)
+        ShipConfig.assign_config(init_mode='from_dict', config_dict=valid_ship_config)
     except ValueError as e:
         pytest.fail(f"Valid ship config raised an unexpected ValueError: {e}")
 
 
-def test_invalid_propulsion_efficiency_raises_error():
-    """Tests that an out-of-range BOAT_PROPULSION_EFFICIENCY raises WRTConfigError."""
-    invalid_config = VALID_SHIP_CONFIG.copy()
+def test_invalid_propulsion_efficiency_raises_error(valid_ship_config):
+    """Tests that an out-of-range BOAT_PROPULSION_EFFICIENCY raises ValueError."""
+    invalid_config = valid_ship_config.copy()
     # This optional variable has a default, so we add it for the test
     invalid_config["BOAT_PROPULSION_EFFICIENCY"] = 1.1  # > 1
     with pytest.raises(WRTConfigError, match="'BOAT_PROPULSION_EFFICIENCY' must be between 0 and 1") as excinfo:

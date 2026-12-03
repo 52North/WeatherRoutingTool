@@ -1,4 +1,5 @@
 import json
+import os
 import pytest
 from pathlib import Path
 from WeatherRoutingTool.ship.ship_config import ShipConfig
@@ -21,21 +22,18 @@ def test_mandatory_fields_present():
         assert field in model_fields, f"Field '{field}' not found in ConfigModel"
 
 
-def load_example_config():
-    config_path = Path(__file__).parent / "config.tests.json"
-    with config_path.open("r") as f:
-        return json.load(f), config_path
-
-
-def test_assign_config_from_json():
-    _, config_path = load_example_config()
+def test_assign_config_from_json(config_dir):
+    config_path = os.path.join(config_dir, 'config.tests.json')
     config = ShipConfig.assign_config(path=config_path, init_mode="from_file")
 
     assert isinstance(config, ShipConfig)
 
 
-def test_invalid_propulsion_efficiency_raises_error():
-    config_data, _ = load_example_config()
+def test_invalid_propulsion_efficiency_raises_error(config_dir):
+    config_path = Path(os.path.join(config_dir, "config.tests.json"))
+    config_data = None
+    with config_path.open("r") as f:
+        config_data = json.load(f)
     config_data["BOAT_PROPULSION_EFFICIENCY"] = 1.1  # > 1
     with pytest.raises(WRTConfigError) as excinfo:
         ShipConfig.assign_config(init_mode="from_dict", config_dict=config_data)

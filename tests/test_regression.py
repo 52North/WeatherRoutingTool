@@ -10,11 +10,6 @@ from WeatherRoutingTool.execute_routing import execute_routing
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 
-DATA_DIR = Path(__file__).parent / "data"
-CONFIG_PATH = Path(__file__).parent / "config.regression.json"
-GOLDEN_ROUTE_PATH = DATA_DIR / "regression_min_fuel_route.json"
-GOLDEN_LOG_PATH = DATA_DIR / "regression_log.txt"
-
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}", re.MULTILINE)
 DURATION_RE = re.compile(r"Time after minimisation: [0-9.]+")
 
@@ -54,7 +49,7 @@ def _assert_routes_match(actual: RouteParams, expected: RouteParams):
 
 
 @pytest.mark.regression
-def test_genetic_algorithm_regression(tmp_path):
+def test_genetic_algorithm_regression(tmp_path, config_dir, data_dir):
     """
     End-to-end regression test for the genetic routing algorithm.
 
@@ -69,9 +64,13 @@ def test_genetic_algorithm_regression(tmp_path):
     Output is written to pytest's tmp_path so the run leaves nothing behind
     in the repository.
     """
-    config = Config.assign_config(CONFIG_PATH)
+    config_path = Path(config_dir) / "config.regression.json"
+    golden_route_path = Path(data_dir) / "regression_min_fuel_route.json"
+    golden_log_path = Path(data_dir) / "regression_log.txt"
+
+    config = Config.assign_config(config_path)
     config.ROUTE_PATH = tmp_path
-    ship_config = ShipConfig.assign_config(CONFIG_PATH)
+    ship_config = ShipConfig.assign_config(config_path)
 
     log_path = tmp_path / "info.log"
     set_up_logging(info_log_file=str(log_path))
@@ -99,8 +98,8 @@ def test_genetic_algorithm_regression(tmp_path):
     assert actual_route_path.exists(), "genetic algorithm did not produce a route file"
 
     actual_route = RouteParams.from_file(actual_route_path)
-    expected_route = RouteParams.from_file(GOLDEN_ROUTE_PATH)
+    expected_route = RouteParams.from_file(golden_route_path)
     _assert_routes_match(actual_route, expected_route)
 
-    expected_log = GOLDEN_LOG_PATH.read_text()
+    expected_log = golden_log_path.read_text()
     assert actual_log == expected_log
