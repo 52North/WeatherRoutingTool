@@ -437,7 +437,8 @@ class ConstraintsList:
         debug = False
 
         delta_lats = (lat_end - lat_start) * self.pars.resolution
-        delta_lons = (lon_end - lon_start) * self.pars.resolution
+        lon_diff = ((lon_end - lon_start + 180.0) % 360.0) - 180.0
+        delta_lons = lon_diff * self.pars.resolution
         x0 = lat_start
         y0 = lon_start
 
@@ -449,8 +450,9 @@ class ConstraintsList:
         for iStep in range(0, nSteps):
             x = x0 + delta_lats
             y = y0 + delta_lons
+            y_wrapped = ((y + 180.0) % 360.0) - 180.0
 
-            is_constrained = self.safe_endpoint(x, y, current_time, is_constrained)
+            is_constrained = self.safe_endpoint(x, y_wrapped, current_time, is_constrained)
             x0 = x
             y0 = y
 
@@ -473,7 +475,8 @@ class ConstraintsList:
 
         if not np.allclose(x, lat_end):
             raise Exception("Constraints.land_crossing(): did not reach latitude of destination!")
-        if not np.allclose(y, lon_end):
+        lon_err = ((y - lon_end + 180.0) % 360.0) - 180.0
+        if not np.allclose(lon_err, 0.0):
             raise Exception("Constraints.land_crossing(): did not reach longitude of destination!")
 
         return is_constrained

@@ -2,13 +2,14 @@ import os
 from datetime import datetime
 
 import numpy as np
+import pytest
 import xarray as xr
 from astropy import units as u
 
 from WeatherRoutingTool.config import set_up_logging
 from WeatherRoutingTool.constraints.constraints import (ConstraintsList, ConstraintPars, LandCrossing,
                                                         RunTestContinuousChecks, WaterDepth,
-                                                        StatusCodeError, StayInTime)
+                                                        StatusCodeError, StayInTime, StayOnMap)
 from WeatherRoutingTool.utils.maps import Map
 
 set_up_logging()
@@ -232,3 +233,102 @@ def test_check_crossing_stay_in_time_partly_out_of_range():
     is_constrained = stay_in_time.check_crossing(lat_start, lon_start, lat_end, lon_end, time_start)
 
     assert np.array_equal(ref_is_constrained, is_constrained)
+
+
+@pytest.mark.parametrize(
+    "lat_start, lon_start, lat_end, lon_end, expected",
+    [
+        # Open-ocean antimeridian crossings (both directions & equator)
+        (-30.0, 179.5, -30.0, -179.5, [False]),
+        (-30.0, -179.5, -30.0, 179.5, [False]),
+        (0.0, 179.0, 0.0, -179.0, [False]),
+        # Exact +/-180.0 boundary endpoints (must not raise)
+        (0.0, 179.5, 0.0, 180.0, [False]),
+        (0.0, -180.0, 0.0, 180.0, [False]),
+        # Genuine land crossings across the antimeridian (Fiji Taveuni, Chukotka)
+        (-16.8, 179.5, -16.8, -179.5, [True]),
+        (66.0, 179.0, 66.0, -179.0, [True]),
+        # Non-crossing control segments
+        (-30.0, 170.0, -30.0, 175.0, [False]),
+        (-30.0, -70.5, -30.0, -69.0, [True]),
+    ],
+)
+def test_safe_crossing_antimeridian_land_crossing(
+    constraint_list, lat_start, lon_start, lat_end, lon_end, expected
+):
+    constraint_list.add_neg_constraint(LandCrossing())
+    is_constrained = constraint_list.safe_crossing(
+        np.array([lat_start]),
+        np.array([lon_start]),
+        np.array([lat_end]),
+        np.array([lon_end]),
+        None,
+        [False],
+    )
+    assert is_constrained == expected
+
+
+def test_safe_crossing_antimeridian_stay_on_map_bounds(constraint_list):
+    on_map = StayOnMap()
+    on_map.set_map(-40.0, -180.0, 40.0, 180.0)
+    sampled_lons = []
+    orig_constraint_on_point = on_map.constraint_on_point
+
+    def spy_constraint_on_point(lat, lon, time):
+        sampled_lons.append(lon.copy())
+        return orig_constraint_on_point(lat, lon, time)
+
+    on_map.constraint_on_point = spy_constraint_on_point
+    constraint_list.add_neg_constraint(on_map)
+
+    is_constrained = constraint_list.safe_crossing(
+        np.array([-30.0, -30.0]),
+        np.array([179.5, -179.5]),
+        np.array([-30.0, -30.0]),
+        np.array([-179.5, 179.5]),
+        None,
+        [False, False],
+    )
+    assert is_constrained == [False, False]
+    assert len(sampled_lons) > 0
+    all_lons = np.concatenate(sampled_lons)
+    assert np.all((all_lons >= -180.0) & (all_lons < 180.0))
+
+
+def test_safe_crossing_antimeridian_water_depth_bounds(constraint_list):
+    lats = np.array([-35.0, -30.0, -25.0])
+    lons = np.array([-180.0, -179.7, -179.5, 0.0, 179.5, 179.9, 180.0])
+    depth_vals = np.full((len(lats), len(lons)), -100.0)
+    # Shallow shoal at -179.7 (wrapped side of the antimeridian)
+    depth_vals[:, 1] = -5.0
+
+    mock_ds = xr.Dataset(
+        data_vars={"z": (("latitude", "longitude"), depth_vals)},
+        coords={"latitude": lats, "longitude": lons},
+    )
+
+    water_depth = WaterDepth("skip", 20.0, Map(-35.0, -180.0, -25.0, 180.0))
+    water_depth.depth_data = mock_ds
+    sampled_lons = []
+    orig_constraint_on_point = water_depth.constraint_on_point
+
+    def spy_constraint_on_point(lat, lon, time):
+        sampled_lons.append(lon.copy())
+        return orig_constraint_on_point(lat, lon, time)
+
+    water_depth.constraint_on_point = spy_constraint_on_point
+    constraint_list.add_neg_constraint(water_depth)
+
+    # First segment crosses 179.9 -> -179.5 over the shallow shoal at -179.7;
+    # second segment stays on the deep eastern side (179.5 -> 179.9).
+    is_constrained = constraint_list.safe_crossing(
+        np.array([-30.0, -30.0]),
+        np.array([179.9, 179.5]),
+        np.array([-30.0, -30.0]),
+        np.array([-179.5, 179.9]),
+        None,
+        [False, False],
+    )
+    assert is_constrained == [True, False]
+    all_lons = np.concatenate(sampled_lons)
+    assert np.all((all_lons >= -180.0) & (all_lons < 180.0))
