@@ -6,6 +6,8 @@ import xarray as xr
 from astropy import units as u
 
 import pytest
+import WeatherRoutingTool.ship.ship as ship_module
+from WeatherRoutingTool.ship.ship import ConstantFuelBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTErrorCodes
 
@@ -186,3 +188,28 @@ def test_invalid_propulsion_efficiency_raises_error(valid_ship_config):
         ShipConfig.assign_config(init_mode='from_dict', config_dict=invalid_config)
 
     assert excinfo.value.code == WRTErrorCodes.CONFIG_INVALID
+
+
+def test_get_weather_data_is_reused(valid_ship_config, monkeypatch):
+    """Tests that Boat.get_weather_data() opens the weather file once and reuses the loaded dataset."""
+    ship_config = ShipConfig.assign_config(init_mode='from_dict', config_dict=valid_ship_config)
+    boat = ConstantFuelBoat(ship_config)
+    boat.weather_path = valid_ship_config["WEATHER_DATA"]
+
+    open_calls = []
+    real_open_dataset = xr.open_dataset
+
+    def counting_open_dataset(*args, **kwargs):
+        open_calls.append(args)
+        return real_open_dataset(*args, **kwargs)
+
+    monkeypatch.setattr(ship_module.xr, "open_dataset", counting_open_dataset)
+
+    first = boat.get_weather_data()
+    second = boat.get_weather_data()
+    third = boat.get_weather_data()
+
+    assert isinstance(first, xr.Dataset)
+    assert second is first
+    assert third is first
+    assert len(open_calls) == 1
