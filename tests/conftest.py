@@ -43,6 +43,9 @@ def pytest_addoption(parser):
     parser.addoption("--model_path", action="store")
     parser.addoption("--model_type", action="store")
     parser.addoption("--results_dir", action="store")
+    parser.addoption("--ship_config", action="append", default=[], metavar="BOAT_TYPE=PATH",
+                     help="Ship config (json) used for BOAT_TYPE in the generic ship-model tests of "
+                          "tests/ship/test_ship.py. Can be given multiple times.")
 
 
 @pytest.fixture()
