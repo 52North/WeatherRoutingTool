@@ -88,12 +88,11 @@ class DijkstraGlobalLandMask(RoutingAlg):
         graph = self.get_graph()
         logger.info(f"Find shortest route using the {method} algorithm")
         # The start and end points might not be on the grid or in the graph, respectively.
-        # Thus, we search the closest point/node.
-        start_lon = self.longitude[np.argmin(np.abs(self.longitude - self.start[1]))]
-        start_lat = self.latitude[np.argmin(np.abs(self.latitude - self.start[0]))]
-        end_lon = self.longitude[np.argmin(np.abs(self.longitude - self.finish[1]))]
-        end_lat = self.latitude[np.argmin(np.abs(self.latitude - self.finish[0]))]
-        path = nx.shortest_path(graph, (start_lon, start_lat), (end_lon, end_lat), weight='distance', method=method)
+        # Thus, we search the closest navigable water node in the graph.
+        start_node = self._find_nearest_graph_node(graph, self.start)
+        end_node = self._find_nearest_graph_node(graph, self.finish)
+        logger.debug(f"Snapped start {self.start} -> {start_node} and finish {self.finish} -> {end_node}")
+        path = nx.shortest_path(graph, start_node, end_node, weight='distance', method=method)
         # path_length = nx.shortest_path_length(graph, (start_lon, start_lat), (end_lon, end_lat), weight='distance', method=method)  # noqa: E501
 
         path_sub = [path[i] for i in range_including_last_element(path, self.step)]
@@ -233,3 +232,25 @@ class DijkstraGlobalLandMask(RoutingAlg):
         self.latitude = self.latitude[min(min_lat_idx, max_lat_idx):max(min_lat_idx, max_lat_idx)]
         self.mask = self.mask[min(min_lat_idx, max_lat_idx):max(min_lat_idx, max_lat_idx),
                               min(min_lon_idx, max_lon_idx):max(min_lon_idx, max_lon_idx)]
+
+    @staticmethod
+    def _find_nearest_graph_node(graph: nx.Graph, point: tuple[float, float]) -> tuple[float, float]:
+        """
+        Find the closest navigable water node in ``graph`` to ``point`` ``(lat, lon)``.
+
+        :param graph: Routing graph whose nodes are ``(lon, lat)`` tuples.
+        :type graph: networkx.Graph
+        :param point: Target coordinate as ``(lat, lon)``.
+        :type point: tuple[float, float]
+        :return: Nearest node ``(lon, lat)`` present in ``graph``.
+        :rtype: tuple[float, float]
+        """
+        if graph.number_of_nodes() == 0:
+            raise ValueError("Cannot snap route endpoints: routing graph contains no navigable water nodes.")
+
+        nodes = list(graph.nodes)
+        node_coords = np.asarray(nodes, dtype=float)
+        dlat = node_coords[:, 1] - point[0]
+        dlon = (node_coords[:, 0] - point[1]) * np.cos(np.radians(point[0]))
+        nearest_idx = int(np.argmin(dlat * dlat + dlon * dlon))
+        return nodes[nearest_idx]
