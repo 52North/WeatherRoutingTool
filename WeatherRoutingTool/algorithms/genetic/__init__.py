@@ -38,7 +38,7 @@ from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather import WeatherCond
+from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger("WRT.genetic")
 
@@ -76,7 +76,7 @@ class Genetic(RoutingAlg):
     def execute_routing(
             self,
             boat: Boat,
-            wt: WeatherCond,
+            wt: WeatherCommunicator,
             constraints_list: ConstraintsList,
             verbose=False
     ) -> RouteParams:
@@ -85,7 +85,7 @@ class Genetic(RoutingAlg):
         :param boat: Boat config
         :type boat: Boat
         :param wt: Weather conditions for the waypoints
-        :type wt: WeatherCond
+        :type wt: WeatherCommunicator
         :param constraints_list: List of problem constraints
         :type constraints_list: ConstraintsList
         :param verbose: Verbosity setting for logs

@@ -21,7 +21,7 @@ import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError, WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather import WeatherCond
+from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger("WRT.Constraints")
 
@@ -109,7 +109,7 @@ class NegativeConstraintFromWeather(NegativeContraint):
     information which are stored in the netCDF weather file)
     """
 
-    wt: WeatherCond
+    wt: WeatherCommunicator
 
     def __init__(self, name, weather):
         NegativeContraint.__init__(self, name)
@@ -236,7 +236,7 @@ class ConstraintsList:
     current_positive: int
 
     constraints_crossed: list
-    weather: WeatherCond
+    weather: WeatherCommunicator
 
     def __init__(self, pars):
         self.pars = pars

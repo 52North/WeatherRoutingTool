@@ -55,10 +55,42 @@ WeatherRoutingTool.test\_maripower\_settings\_for\_specific\_route module
    :undoc-members:
    :show-inheritance:
 
-WeatherRoutingTool.weather module
----------------------------------
+WeatherRoutingTool.weather package
+----------------------------------
 
 .. automodule:: WeatherRoutingTool.weather
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.weather.communicator module
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: WeatherRoutingTool.weather.communicator
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.weather.combinator module
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: WeatherRoutingTool.weather.combinator
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.weather.fake module
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: WeatherRoutingTool.weather.fake
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.weather.utils module
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: WeatherRoutingTool.weather.utils
    :members:
    :undoc-members:
    :show-inheritance:

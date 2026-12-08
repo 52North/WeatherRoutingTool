@@ -20,7 +20,7 @@ from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.shipparams import ShipParams
-from WeatherRoutingTool.weather import WeatherCond
+from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger("WRT.gcrslider")
 
@@ -206,7 +206,7 @@ class GcrSliderAlgorithm(RoutingAlg):
         )
         return route
 
-    def execute_routing(self, boat: Boat, wt: WeatherCond, constraints_list: ConstraintsList, verbose=False
+    def execute_routing(self, boat: Boat, wt: WeatherCommunicator, constraints_list: ConstraintsList, verbose=False
                         ) -> RouteParams:
         return self.execute()
 

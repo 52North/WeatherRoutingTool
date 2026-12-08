@@ -18,7 +18,7 @@ from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.shipparams import ShipParams
-from WeatherRoutingTool.weather import WeatherCond
+from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger("WRT.dijkstra")
 
@@ -83,7 +83,7 @@ class DijkstraGlobalLandMask(RoutingAlg):
         self.interval = 1000
         self.read_mask(config.DIJKSTRA_MASK_FILE)
 
-    def execute_routing(self, boat: Boat, wt: WeatherCond, constraints_list: ConstraintsList, verbose=False):
+    def execute_routing(self, boat: Boat, wt: WeatherCommunicator, constraints_list: ConstraintsList, verbose=False):
         method = 'dijkstra'
         graph = self.get_graph()
         logger.info(f"Find shortest route using the {method} algorithm")

@@ -42,8 +42,9 @@ Weather Classes
 Weather handling classes for different data sources and processing:
 
 .. inheritance-diagram::
-   WeatherRoutingTool.weather
-   WeatherRoutingTool.weather_factory
+   WeatherRoutingTool.weather.communicator
+   WeatherRoutingTool.weather.combinator
+   WeatherRoutingTool.weather.fake
    :top-classes: object
    :parts: 1
    :private-bases:

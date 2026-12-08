@@ -3,7 +3,7 @@ import logging
 
 import WeatherRoutingTool.utils.graphics as graphics
 from WeatherRoutingTool.ship.ship_factory import ShipFactory
-from WeatherRoutingTool.weather_factory import WeatherFactory
+from WeatherRoutingTool.weather import WeatherCommunicator
 from WeatherRoutingTool.constraints.constraints import ConstraintsListFactory, WaterDepth
 from WeatherRoutingTool.constraints.route_postprocessing import RoutePostprocessing
 from WeatherRoutingTool.algorithms.routingalg_factory import RoutingAlgFactory
@@ -52,13 +52,14 @@ def execute_routing(config, ship_config):
 
     # *******************************************
     # initialise weather
-    wt = WeatherFactory.get_weather(config._DATA_MODE_WEATHER, windfile, departure_time, time_forecast, time_resolution,
-                                    default_map)
+    wt = None
     if config._DATA_MODE_WEATHER == "skip":
         time_frame = None
         if "in_time" in config.CONSTRAINTS_LIST:
             logger.warning("No weather data used. Ignoring constraint 'in_time'.")
     else:
+        wt = WeatherCommunicator(config._DATA_MODE_WEATHER, windfile, departure_time, time_forecast,
+                                 time_resolution, default_map)
         time_frame = (wt.time_start, wt.time_end)
 
     # *******************************************

@@ -14,7 +14,7 @@ from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.shipparams import ShipParams
 from WeatherRoutingTool.utils.errors import WRTErrorCodes, IsobasedPruningError, WRTConfigError, \
     IsobasedInternalError, IsobasedOutOfRoutesError, IsobasedDestinationNotReachedError
-from WeatherRoutingTool.weather import WeatherCond
+from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger('WRT.Isobased')
 
@@ -622,7 +622,7 @@ class IsoBased(RoutingAlg):
 
     def execute_routing(
             self, boat: Boat,
-            wt: WeatherCond,
+            wt: WeatherCommunicator,
             constraints_list: ConstraintsList,
             verbose: bool = False,
             patch_count: int = 0
@@ -649,7 +649,7 @@ class IsoBased(RoutingAlg):
         :param boat: Ship object
         :type boat: Ship
         :param wt: Weather data
-        :type wt: WeatherCond
+        :type wt: WeatherCommunicator
         :param constraints_list: List of constraints
         :type constraints_list: ConstraintsList
         :param verbose: sets verbosity, defaults to False

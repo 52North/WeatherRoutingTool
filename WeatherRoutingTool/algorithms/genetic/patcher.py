@@ -17,8 +17,7 @@ from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.ship_factory import ShipFactory
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather import WeatherCond
-from WeatherRoutingTool.weather_factory import WeatherFactory
+from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger("WRT.genetic.patcher")
 
@@ -132,7 +131,7 @@ class IsofuelPatcher(PatcherBase):
     config: Config
     config_boat_dict: dict
 
-    wt: WeatherCond
+    wt: WeatherCommunicator
     boat: Boat
     water_depth: WaterDepth
     constraints_list: ConstraintsList
@@ -149,7 +148,7 @@ class IsofuelPatcher(PatcherBase):
         self._setup_configuration()
         wt, boat, water_depth, constraints_list = self._setup_components()
 
-        self.wt: WeatherCond = wt
+        self.wt: WeatherCommunicator = wt
         self.boat: Boat = boat
         self.water_depth: WaterDepth = water_depth
         self.constraints_list: ConstraintsList = constraints_list
@@ -213,13 +212,13 @@ class IsofuelPatcher(PatcherBase):
         self.config.ISOCHRONE_NUMBER_OF_ROUTES = cfg_select["GENETIC_POPULATION_SIZE"]
         return
 
-    def _setup_components(self) -> tuple[WeatherCond, Boat, WaterDepth, ConstraintsList]:
+    def _setup_components(self) -> tuple[WeatherCommunicator, Boat, WaterDepth, ConstraintsList]:
         """
         Initialise the modules for weather conditions, fuel consumption and constraints that are necessary for the
         execution of the Isofuel algorithm.
 
         :return: modules for weather conditions, fuel consumption & constraints
-        :rtype: tuple(WeatherCond, Boat, WaterDepth, ConstraintsList)
+        :rtype: tuple(WeatherCommunicator, Boat, WaterDepth, ConstraintsList)
         """
 
         # *******************************************
@@ -235,7 +234,7 @@ class IsofuelPatcher(PatcherBase):
 
         # *******************************************
         # initialise weather
-        wt = WeatherFactory.get_weather(
+        wt = WeatherCommunicator(
             config._DATA_MODE_WEATHER,
             windfile,
             departure_time,
