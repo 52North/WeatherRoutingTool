@@ -251,6 +251,7 @@ class DijkstraGlobalLandMask(RoutingAlg):
         nodes = list(graph.nodes)
         node_coords = np.asarray(nodes, dtype=float)
         dlat = node_coords[:, 1] - point[0]
-        dlon = (node_coords[:, 0] - point[1]) * np.cos(np.radians(point[0]))
+        dlon_deg = ((node_coords[:, 0] - point[1] + 180.0) % 360.0) - 180.0
+        dlon = dlon_deg * np.cos(np.radians(point[0]))
         nearest_idx = int(np.argmin(dlat * dlat + dlon * dlon))
         return nodes[nearest_idx]

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import networkx as nx
 
 from WeatherRoutingTool.algorithms.dijkstra import DijkstraGlobalLandMask
 from WeatherRoutingTool.config import Config
@@ -77,3 +78,15 @@ def test_execute_routing_raises_when_graph_has_no_water_nodes(config_dir, tmp_pa
     alg = _build_dijkstra(config_dir, mask_file, route=[54.3, 4.1, 54.2, 4.2])
     with pytest.raises(ValueError, match="no navigable water nodes"):
         alg.execute_routing(boat=None, wt=None, constraints_list=None)
+
+
+def test_find_nearest_graph_node_wraps_across_antimeridian():
+    graph_east = nx.Graph()
+    # 179.5 is 0.4 deg away from 179.9; -179.9 is 0.2 deg away across +180 deg
+    graph_east.add_nodes_from([(179.5, 10.0), (-179.9, 10.0)])
+    assert DijkstraGlobalLandMask._find_nearest_graph_node(graph_east, (10.0, 179.9)) == (-179.9, 10.0)
+
+    graph_west = nx.Graph()
+    # -179.5 is 0.4 deg away from -179.9; 179.9 is 0.2 deg away across -180 deg
+    graph_west.add_nodes_from([(-179.5, 10.0), (179.9, 10.0)])
+    assert DijkstraGlobalLandMask._find_nearest_graph_node(graph_west, (10.0, -179.9)) == (179.9, 10.0)
