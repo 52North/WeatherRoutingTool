@@ -62,10 +62,16 @@ class WeatherCommunicator:
         form.print_line()
         logger.info('Initialising weather')
 
-        self.time_res = time_res
-        self.time_start = departure_time
-        self.time_end = departure_time + timedelta(hours=time_forecast)
+        # time coverage (widen the requested time range by half a resolution step on both sides and round to the
+        # resolution)
+        if time_res < 3:
+            raise WRTAPIError('Resolution below 3h not possible')
+        self.time_res = timedelta(hours=time_res)        #
+        res_sec = int(self.time_res.total_seconds())
+        self.time_start = round_time(departure_time - self.time_res / 2, res_sec)
+        self.time_end = round_time(departure_time + timedelta(hours=time_forecast) + self.time_res / 2, res_sec)
         self.time_steps = int((self.time_end - self.time_start).total_seconds() / self.time_res.total_seconds())
+
         self.map_size = map_size
         self.file_path = Path(file_path)
         self.providers = providers
@@ -84,41 +90,10 @@ class WeatherCommunicator:
         check_units(self.ds)
         self.print_init()
 
-    # ------------------------------------------------------------------------------------------------------------
-    # time handling
-    # ------------------------------------------------------------------------------------------------------------
-    @property
-    def time_res(self):
-        return self._time_res
-
-    @time_res.setter
-    def time_res(self, value):
-        if value < 3:
-            raise WRTAPIError('Resolution below 3h not possible')
-        self._time_res = timedelta(hours=value)
-
-    @property
-    def time_start(self):
-        return self._time_start
-
-    @time_start.setter
-    def time_start(self, value):
-        rounded_time = value - self.time_res / 2
-        self._time_start = round_time(rounded_time, int(self.time_res.total_seconds()))
-
-    @property
-    def time_end(self):
-        return self._time_end
-
-    @time_end.setter
-    def time_end(self, value):
-        rounded_time = value + self.time_res / 2
-        self._time_end = round_time(rounded_time, int(self.time_res.total_seconds()))
-
     def print_init(self):
         logger.info(form.get_log_step('forecast from ' + str(self.time_start) + ' to ' + str(self.time_end), 1))
         logger.info(form.get_log_step('nof time steps ' + str(self.time_steps), 1))
-        logger.info(form.get_log_step('time resolution: ' + str(self._time_res) + ' hours', 1))
+        logger.info(form.get_log_step('time resolution: ' + str(self.time_res) + ' hours', 1))
         form.print_line()
 
     # ------------------------------------------------------------------------------------------------------------
