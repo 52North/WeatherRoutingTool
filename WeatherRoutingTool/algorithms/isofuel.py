@@ -112,7 +112,33 @@ class IsoFuel(IsoBased):
             print('Final IsoFuel Pruning...')
 
         full_fuel_array = np.sum(self.absolutefuel_per_step, axis=0)
-        idxs = np.argmin(full_fuel_array)
+        n_cols = full_fuel_array.shape[0]
+        valid_mask = np.ones(n_cols, dtype=bool)
+
+        # On pruning_error, terminate() reverted to the previous step while
+        # routing_step.is_constrained still describes the dropped constrained step.
+        if (
+            self.status.error != "pruning_error"
+            and self.routing_step.is_constrained is not None
+            and len(self.routing_step.is_constrained) == n_cols
+        ):
+            valid_mask &= ~np.asarray(self.routing_step.is_constrained, dtype=bool)
+
+        if (
+            self.status.state in ("all_reached_destination", "reached_waypoint")
+            and self.bool_arr_reached_final is not None
+            and len(self.bool_arr_reached_final) == n_cols
+        ):
+            valid_mask &= np.asarray(self.bool_arr_reached_final, dtype=bool)
+
+        if np.any(valid_mask):
+            fuel_values = np.asarray(
+                full_fuel_array.value if hasattr(full_fuel_array, "value") else full_fuel_array,
+                dtype=float,
+            )
+            idxs = int(np.argmin(np.where(valid_mask, fuel_values, np.inf)))
+        else:
+            idxs = int(np.argmin(full_fuel_array))
 
         if debug:
             print('full_fuel_array: ', full_fuel_array)

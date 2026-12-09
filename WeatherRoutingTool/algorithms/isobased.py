@@ -511,6 +511,12 @@ class IsoBased(RoutingAlg):
         self.set_minimisation_criterion(config.ISOCHRONE_MINIMISATION_CRITERION)
 
         self.path_to_route_folder = config.ROUTE_PATH
+        self.bool_arr_reached_final = None
+        self._unsnapped_end_lats = None
+        self._unsnapped_end_lons = None
+        self._unsnapped_delta_time = None
+        self._unsnapped_delta_fuel = None
+        self._unsnapped_delta_dist = None
 
         self.status = IsoBasedStatus()
         self.routing_step = RoutingStep()
@@ -775,6 +781,64 @@ class IsoBased(RoutingAlg):
             form.print_step('is_constrained after checking' + str(is_constrained), 1)
         self.routing_step.update_constraints(is_constrained)
 
+        if self.status.state in ("some_reached_destination", "reached_waypoint"):
+            is_c = np.asarray(is_constrained, dtype=bool)
+            if self.bool_arr_reached_final is not None:
+                constrained_snapped = self.bool_arr_reached_final & is_c
+                self.bool_arr_reached_final = self.bool_arr_reached_final & (~is_c)
+
+                # Restore original geod.direct steps for branches whose direct arrival leg
+                # violated constraints so open-water headings from the same origin can still detour.
+                if (
+                    np.any(constrained_snapped)
+                    and self._unsnapped_end_lats is not None
+                    and len(self._unsnapped_end_lats) == len(is_c)
+                ):
+                    end_lats = self.routing_step.get_end_point('lat').copy()
+                    end_lons = self.routing_step.get_end_point('lon').copy()
+                    end_lats[constrained_snapped] = self._unsnapped_end_lats[constrained_snapped]
+                    end_lons[constrained_snapped] = self._unsnapped_end_lons[constrained_snapped]
+                    self.routing_step.update_end_step(lats=end_lats, lons=end_lons)
+
+                    if (
+                        self._unsnapped_delta_time is not None
+                        and len(self._unsnapped_delta_time) == len(is_c)
+                    ):
+                        self.routing_step.delta_time[constrained_snapped] = (
+                            self._unsnapped_delta_time[constrained_snapped]
+                        )
+                        self.routing_step.delta_fuel[constrained_snapped] = (
+                            self._unsnapped_delta_fuel[constrained_snapped]
+                        )
+                        self.routing_step.delta_dist[constrained_snapped] = (
+                            self._unsnapped_delta_dist[constrained_snapped]
+                        )
+
+                    idx = np.flatnonzero(constrained_snapped)
+                    restored_time = (
+                        self.time[idx]
+                        if (self.time is not None and np.ndim(self.time) > 0 and len(self.time) == len(is_c))
+                        else self.time
+                    )
+                    restored_c = constraint_list.safe_crossing(
+                        self.routing_step.get_start_point('lat')[idx],
+                        self.routing_step.get_start_point('lon')[idx],
+                        end_lats[idx],
+                        end_lons[idx],
+                        restored_time,
+                        [False] * len(idx),
+                    )
+                    is_c[idx] = np.asarray(restored_c, dtype=bool)
+                    is_constrained = is_c.tolist()
+                    self.routing_step.update_constraints(is_constrained)
+
+                has_valid_arrival = np.any(self.bool_arr_reached_final)
+            else:
+                has_valid_arrival = not np.all(is_c)
+
+            if not has_valid_arrival:
+                self.status.update_state("routing")
+
     def update(self, ship_params):
         """
         Update all variables that store the routing history for the new position considering the constraints.
@@ -803,6 +867,12 @@ class IsoBased(RoutingAlg):
         self.finish_temp = constraints_list.get_current_destination()
         self.start_temp = constraints_list.get_current_start()
         self.gcr_course_temp = self.calculate_gcr(self.start_temp, self.finish_temp) * u.degree
+        self.bool_arr_reached_final = None
+        self._unsnapped_end_lats = None
+        self._unsnapped_end_lons = None
+        self._unsnapped_delta_time = None
+        self._unsnapped_delta_fuel = None
+        self._unsnapped_delta_dist = None
         self.status.update_state("routing")
 
         logger.info('Initiating routing for next segment going from ' + str(self.start_temp) + ' to ' + str(
@@ -864,16 +934,15 @@ class IsoBased(RoutingAlg):
         if (self.status.state == "some_reached_destination") or (self.status.state == "reached_waypoint"):
             delta_time_last_step, delta_fuel_last_step, dist_last_step = \
                 self.get_delta_variables_netCDF_last_step(ship_params, bs)
-            if (self.status.state == "some_reached_destination"):
+            if self.bool_arr_reached_final is not None:
+                self._unsnapped_delta_time = self.routing_step.delta_time.copy()
+                self._unsnapped_delta_fuel = self.routing_step.delta_fuel.copy()
+                self._unsnapped_delta_dist = self.routing_step.delta_dist.copy()
                 for i in range(len(self.bool_arr_reached_final)):
                     if self.bool_arr_reached_final[i]:
                         self.routing_step.delta_time[i] = delta_time_last_step[i]
                         self.routing_step.delta_fuel[i] = delta_fuel_last_step[i]
                         self.routing_step.delta_dist[i] = dist_last_step[i]
-            else:
-                self.routing_step.delta_time = delta_time_last_step
-                self.routing_step.delta_fuel = delta_fuel_last_step
-                self.routing_step.delta_dist = dist_last_step
 
     #        self.routing_step.update_delta_variables(delta_fuel, delta_time, dist)
 
@@ -899,6 +968,23 @@ class IsoBased(RoutingAlg):
         df_current_last_step['dist'] = self.current_last_step_dist.value  # pandas struggles with units
         df_current_last_step['dist_dest'] = self.current_last_step_dist_to_dest.value
         df_current_last_step['fuel'] = self.absolutefuel_per_step[0, :].value
+        if (
+            self.routing_step.is_constrained is not None
+            and len(self.routing_step.is_constrained) == self.lats_per_step.shape[1]
+        ):
+            df_current_last_step['is_constrained'] = np.asarray(self.routing_step.is_constrained, dtype=bool)
+        else:
+            df_current_last_step['is_constrained'] = False
+
+        if (
+            self.bool_arr_reached_final is not None
+            and len(self.bool_arr_reached_final) == self.lats_per_step.shape[1]
+        ):
+            df_current_last_step['reached_dest'] = np.asarray(self.bool_arr_reached_final, dtype=bool)
+        else:
+            df_current_last_step['reached_dest'] = (
+                df_current_last_step['dist'] >= df_current_last_step['dist_dest']
+            )
 
         len_df = df_current_last_step.shape[0]
 
@@ -917,8 +1003,9 @@ class IsoBased(RoutingAlg):
             specific_route_group = df_grouped_by_routes_has_same_origin.get_group(unique_key)
 
             df_reaching_destination = specific_route_group[
-                specific_route_group['dist'] >= specific_route_group['dist_dest']
-                ]
+                specific_route_group['reached_dest']
+                & (~specific_route_group['is_constrained'])
+            ]
             num_rows = df_reaching_destination.shape[0]
 
             if num_rows > 0:
@@ -928,7 +1015,8 @@ class IsoBased(RoutingAlg):
                 row_min_fuel = rows_min_fuel.drop_duplicates('fuel')
                 self.current_step_routes = pd.concat([self.current_step_routes, row_min_fuel], ignore_index=True)
             else:
-                self.next_step_routes = pd.concat([self.next_step_routes, specific_route_group], ignore_index=True)
+                df_unconstrained = specific_route_group[~specific_route_group['is_constrained']]
+                self.next_step_routes = pd.concat([self.next_step_routes, df_unconstrained], ignore_index=True)
 
     def find_routes_reaching_destination_in_current_step(self, remaining_routes=0):
         # ToDo: move to IsoFuel algorithm
@@ -941,6 +1029,8 @@ class IsoBased(RoutingAlg):
         :param remaining_routes: specifies how many routes shall be selected
         :type remaining_routes: int, optional
         """
+        if self.current_step_routes.empty:
+            return
 
         current_step_routes_sort_by_fuel = self.current_step_routes.sort_values(by=['fuel'])
         route_df = current_step_routes_sort_by_fuel['st_index'].head(remaining_routes)
@@ -1673,6 +1763,12 @@ class IsoBased(RoutingAlg):
         move = geod.direct(self.get_current_lats(), self.get_current_lons(),
                            self.routing_step.get_courses().value, dist.value)
 
+        self._unsnapped_end_lats = None
+        self._unsnapped_end_lons = None
+        self._unsnapped_delta_time = None
+        self._unsnapped_delta_fuel = None
+        self._unsnapped_delta_dist = None
+
         if reaching_dest:
             reached_final = (self.finish_temp[0] == self.finish[0]) & (self.finish_temp[1] == self.finish[1])
 
@@ -1681,24 +1777,24 @@ class IsoBased(RoutingAlg):
 
             new_lat = np.full(ncourses, self.finish_temp[0])
             new_lon = np.full(ncourses, self.finish_temp[1])
+            self.bool_arr_reached_final = dist_to_dest['s12'] < dist
+            self._unsnapped_end_lats = move['lat2'].copy()
+            self._unsnapped_end_lons = move['lon2'].copy()
 
             if reached_final:
                 self.status.update_state('some_reached_destination')
                 self.current_last_step_dist = dist.copy()
                 self.current_last_step_dist_to_dest = dist_to_dest['s12']
-
-                self.bool_arr_reached_final = dist_to_dest['s12'] < dist
-
-                for i in range(len(self.bool_arr_reached_final)):
-                    if self.bool_arr_reached_final[i]:
-                        move['azi2'][i] = dist_to_dest['azi1'][i].value
-                        move['lat2'][i] = new_lat[i]
-                        move['lon2'][i] = new_lon[i]
             else:
                 self.status.update_state('reached_waypoint')
-                move['azi2'] = dist_to_dest['azi1'].value
-                move['lat2'] = new_lat
-                move['lon2'] = new_lon
+
+            for i in range(len(self.bool_arr_reached_final)):
+                if self.bool_arr_reached_final[i]:
+                    move['azi2'][i] = dist_to_dest['azi1'][i].value
+                    move['lat2'][i] = new_lat[i]
+                    move['lon2'][i] = new_lon[i]
+        else:
+            self.bool_arr_reached_final = None
 
         self.routing_step.update_end_step(lats=move['lat2'], lons=move['lon2'])
 

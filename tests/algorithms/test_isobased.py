@@ -1,5 +1,8 @@
+import json
 import os
 from datetime import datetime
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -8,9 +11,14 @@ from geovectorslib import geod
 
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.algorithms.isobased import RoutingStep
-from WeatherRoutingTool.config import set_up_logging
-from WeatherRoutingTool.constraints.constraints import LandCrossing
+from WeatherRoutingTool.algorithms.isofuel import IsoFuel
+from WeatherRoutingTool.config import Config, set_up_logging
+from WeatherRoutingTool.constraints.constraints import ConstraintsListFactory, LandCrossing
+from WeatherRoutingTool.ship.ship_config import ShipConfig
+from WeatherRoutingTool.ship.ship_factory import ShipFactory
 from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.utils.maps import Map
+from WeatherRoutingTool.weather_factory import WeatherFactory
 
 set_up_logging()
 
@@ -600,3 +608,189 @@ def test_routing_step_update_end_step():
     assert np.array_equal(rs.lats[0], lats_start)
     assert np.array_equal(rs.lons[0], lons_start)
     assert np.array_equal(rs.courses, courses_start)
+
+
+def test_check_constraints_resets_status_when_all_arrivals_constrained(isobased_algorithm):
+    lats = np.array([38.8, 38.8, 38.8, 38.8])
+    lons = np.array([8.5, 8.6, 8.7, 8.8])
+    courses = np.array([45.0, 45.0, 45.0, 45.0]) * u.degree
+
+    isobased_algorithm.lats_per_step = np.array([lats])
+    isobased_algorithm.lons_per_step = np.array([lons])
+    isobased_algorithm.time = np.full(4, datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.routing_step.init_step(lats_start=lats, lons_start=lons, courses=courses, time=None)
+    isobased_algorithm.routing_step.update_end_step(lats=lats + 0.1, lons=lons + 0.1)
+
+    isobased_algorithm.status.update_state("some_reached_destination")
+    isobased_algorithm.bool_arr_reached_final = np.array([True, False, True, False])
+
+    mock_constraints = MagicMock()
+    mock_constraints.safe_crossing.return_value = [True, False, True, False]
+
+    isobased_algorithm.check_constraints(mock_constraints)
+
+    assert isobased_algorithm.status.state == "routing"
+    assert not np.any(isobased_algorithm.bool_arr_reached_final)
+
+
+def test_check_constraints_keeps_status_when_unconstrained_arrival_exists(isobased_algorithm):
+    lats = np.array([38.8, 38.8, 38.8, 38.8])
+    lons = np.array([8.5, 8.6, 8.7, 8.8])
+    courses = np.array([45.0, 45.0, 45.0, 45.0]) * u.degree
+
+    isobased_algorithm.lats_per_step = np.array([lats])
+    isobased_algorithm.lons_per_step = np.array([lons])
+    isobased_algorithm.time = np.full(4, datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.routing_step.init_step(lats_start=lats, lons_start=lons, courses=courses, time=None)
+    isobased_algorithm.routing_step.update_end_step(lats=lats + 0.1, lons=lons + 0.1)
+
+    isobased_algorithm.status.update_state("some_reached_destination")
+    isobased_algorithm.bool_arr_reached_final = np.array([True, True, False, False])
+
+    mock_constraints = MagicMock()
+    mock_constraints.safe_crossing.return_value = [True, False, False, False]
+
+    isobased_algorithm.check_constraints(mock_constraints)
+
+    assert isobased_algorithm.status.state == "some_reached_destination"
+    assert np.array_equal(isobased_algorithm.bool_arr_reached_final, np.array([False, True, False, False]))
+
+
+def test_check_bearing_waypoint_snaps_only_reaching_branches(isobased_algorithm):
+    lats = np.array([38.9, 38.0])
+    lons = np.array([9.0, 9.0])
+    courses = np.array([0.0, 0.0]) * u.degree
+
+    isobased_algorithm.finish = (41.0, 9.0)
+    isobased_algorithm.finish_temp = (39.0, 9.0)
+    isobased_algorithm.lats_per_step = np.array([lats])
+    isobased_algorithm.lons_per_step = np.array([lons])
+    isobased_algorithm.time = np.full(2, datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.routing_step.init_step(lats_start=lats, lons_start=lons, courses=courses, time=None)
+    isobased_algorithm.routing_step.delta_dist = np.array([20000.0, 20000.0]) * u.meter
+
+    isobased_algorithm.check_bearing()
+
+    assert isobased_algorithm.status.state == "reached_waypoint"
+    assert isobased_algorithm.routing_step.get_end_point('lat')[0] == pytest.approx(39.0)
+    assert isobased_algorithm.routing_step.get_end_point('lat')[1] < 38.5
+
+    mock_constraints = MagicMock()
+    mock_constraints.safe_crossing.side_effect = [[True, False], [False]]
+    isobased_algorithm.check_constraints(mock_constraints)
+
+    assert isobased_algorithm.status.state == "routing"
+    assert not np.any(isobased_algorithm.bool_arr_reached_final)
+    assert isobased_algorithm.routing_step.get_end_point('lat')[0] > 39.05
+    assert isobased_algorithm.routing_step.is_constrained[0] is False
+    assert isobased_algorithm.routing_step.get_end_point('lat')[1] < 38.5
+
+
+def test_isofuel_final_pruning_skips_constrained_and_non_reaching_columns(isofuel_algorithm):
+    isofuel_algorithm.lats_per_step = np.array([[39.0, 38.9, 39.0], [38.8, 38.8, 38.8]])
+    isofuel_algorithm.lons_per_step = np.array([[9.2, 9.0, 9.2], [8.5, 8.5, 8.5]])
+    isofuel_algorithm.course_per_step = np.zeros((2, 3)) * u.degree
+    isofuel_algorithm.dist_per_step = np.zeros((2, 3)) * u.meter
+    isofuel_algorithm.starttime_per_step = np.full((2, 3), datetime(2025, 4, 1, 11, 11))
+    isofuel_algorithm.absolutefuel_per_step = np.array([[100.0, 300.0, 500.0], [0.0, 0.0, 0.0]]) * u.kg
+    isofuel_algorithm.shipparams_per_step.define_courses(2)
+    isofuel_algorithm.full_dist_traveled = np.array([1000.0, 1000.0, 1000.0]) * u.meter
+    isofuel_algorithm.full_time_traveled = np.array([100.0, 100.0, 100.0]) * u.second
+    isofuel_algorithm.time = np.full(3, datetime(2025, 4, 1, 11, 11))
+
+    isofuel_algorithm.routing_step.update_constraints(np.array([True, False, False]))
+    isofuel_algorithm.bool_arr_reached_final = np.array([True, False, True])
+    isofuel_algorithm.status.update_state("all_reached_destination")
+
+    isofuel_algorithm.final_pruning()
+
+    assert isofuel_algorithm.absolutefuel_per_step[0].value == pytest.approx(500.0)
+
+
+def test_find_every_route_reaching_destination_excludes_constrained(isobased_algorithm):
+    isobased_algorithm.lats_per_step = np.array([[37.67, 37.67, 37.66, 37.66], [37.42, 37.42, 37.43, 37.43]])
+    isobased_algorithm.lons_per_step = np.array(
+        [[-123.76, -123.50, -123.32, -123.09], [-123.61, -123.61, -123.23, -123.23]]
+    )
+    isobased_algorithm.finish = (37.53, -123.24)
+    isobased_algorithm.current_last_step_dist = np.array([2, 2, 2, 0]) * u.meter
+    isobased_algorithm.current_last_step_dist_to_dest = np.array([1, 1, 1, 1]) * u.meter
+    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.absolutefuel_per_step = np.array([[0.5, 0.5, 2.0, 1.0], [1, 1, 1, 1]]) * u.kg
+    isobased_algorithm.routing_step.update_constraints(np.array([True, True, False, False]))
+
+    isobased_algorithm.find_every_route_reaching_destination()
+
+    assert list(isobased_algorithm.current_step_routes['st_index']) == [2]
+    assert isobased_algorithm.next_step_routes.empty
+
+
+def test_find_every_route_reaching_destination_routes_restored_branch_to_next_step(isobased_algorithm):
+    isobased_algorithm.lats_per_step = np.array([[37.67, 37.67, 37.66, 37.66], [37.42, 37.42, 37.43, 37.43]])
+    isobased_algorithm.lons_per_step = np.array(
+        [[-123.76, -123.50, -123.32, -123.09], [-123.61, -123.61, -123.23, -123.23]]
+    )
+    isobased_algorithm.finish = (37.53, -123.24)
+    isobased_algorithm.current_last_step_dist = np.array([2, 2, 2, 0]) * u.meter
+    isobased_algorithm.current_last_step_dist_to_dest = np.array([1, 1, 1, 1]) * u.meter
+    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.absolutefuel_per_step = np.array([[0.5, 0.5, 2.0, 1.0], [1, 1, 1, 1]]) * u.kg
+    isobased_algorithm.routing_step.update_constraints(np.array([False, False, False, False]))
+    isobased_algorithm.bool_arr_reached_final = np.array([False, False, True, False])
+
+    isobased_algorithm.find_every_route_reaching_destination()
+
+    assert list(isobased_algorithm.current_step_routes['st_index']) == [2]
+    assert list(isobased_algorithm.next_step_routes['st_index']) == [0, 1]
+
+
+def test_isofuel_avoids_constrained_destination_leg(tmp_path, config_dir, data_dir):
+    base_cfg = json.loads((Path(config_dir) / "config.regression.json").read_text())
+    base_cfg.update({
+        "ALGORITHM_TYPE": "isofuel",
+        "ARRIVAL_TIME": None,
+        "ROUTER_HDGS_SEGMENTS": 30,
+        "ROUTER_HDGS_INCREMENTS_DEG": 6,
+        "ISOCHRONE_PRUNE_GROUPS": "courses",
+        "ISOCHRONE_PRUNE_SECTOR_DEG_HALF": 91,
+        "ISOCHRONE_PRUNE_SEGMENTS": 20,
+        "WEATHER_DATA": str(Path(data_dir) / "tests_weather_data.nc"),
+        "DEPTH_DATA": str(Path(data_dir) / "tests_depth_data.nc"),
+        "COURSES_FILE": str(tmp_path),
+        "ROUTE_PATH": str(tmp_path),
+    })
+
+    def run_case(name, default_route, delta_fuel):
+        cfg_data = dict(base_cfg, DEFAULT_ROUTE=default_route, DELTA_FUEL=delta_fuel)
+        cfg_path = tmp_path / f"{name}.json"
+        cfg_path.write_text(json.dumps(cfg_data))
+        cfg = Config.assign_config(path=cfg_path)
+        sc = ShipConfig.assign_config(path=cfg_path)
+        wt = WeatherFactory.get_weather(
+            cfg._DATA_MODE_WEATHER, cfg.WEATHER_DATA, cfg.DEPARTURE_TIME,
+            cfg.TIME_FORECAST, cfg.DELTA_TIME_FORECAST, Map(*cfg.DEFAULT_MAP)
+        )
+        boat = ShipFactory.get_ship(cfg.BOAT_TYPE, sc)
+        cl = ConstraintsListFactory.get_constraints_list(
+            cfg.CONSTRAINTS_LIST, data_mode=cfg._DATA_MODE_DEPTH,
+            min_depth=boat.get_required_water_depth(), map_size=Map(*cfg.DEFAULT_MAP), depthfile=cfg.DEPTH_DATA
+        )
+        route = IsoFuel(cfg).execute_routing(boat, wt, cl)
+        lats = np.asarray(route.lats_per_step, dtype=float)
+        lons = np.asarray(route.lons_per_step, dtype=float)
+        violations = cl.safe_crossing(
+            lats[:-1], lons[:-1], lats[1:], lons[1:],
+            route.starttime_per_step[:-1], [False] * (len(lats) - 1)
+        )
+        return route, lats, lons, violations
+
+    # Case 1: coastal route around southern Sardinia where direct final leg hits water_depth
+    _, lats1, lons1, violations1 = run_case("cfg_depth", [38.80, 8.35, 39.05, 9.20], 1100)
+    assert not any(violations1)
+    assert (lats1[-1], lons1[-1]) == pytest.approx((39.05, 9.20))
+
+    # Case 2: direct step over Sardinia landmass detours cleanly in open water instead of crossing land
+    _, lats2, lons2, violations2 = run_case("cfg_land", [38.80, 8.55, 39.15, 9.25], 1600)
+    assert len(lats2) > 2
+    assert not any(violations2)
+    assert (lats2[-1], lons2[-1]) == pytest.approx((39.15, 9.25))
