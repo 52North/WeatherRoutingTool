@@ -1,15 +1,37 @@
 import logging
 from abc import ABC, abstractmethod
+from functools import cached_property
+from typing import Iterable, Mapping, Union
 
 import numpy as np
 import xarray as xr
 from astropy import units as u
 
 import WeatherRoutingTool.utils.formatting as form
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
+from WeatherRoutingTool.ship.output_catalogue import OutputSpec, resolve_outputs
 from WeatherRoutingTool.ship.ship_config import ShipConfig
+from WeatherRoutingTool.ship.ship_state import ShipState
+from WeatherRoutingTool.utils.errors import WRTConfigError
 
 logger = logging.getLogger('WRT.ship')
+
+# Variables of the weather file that are sampled along the route by Boat.evaluate_weather:
+#   canonical name (variable catalogue): (source name, height above ground, depth, unit in the weather file)
+# ToDo: replace by the mappings per data source
+WEATHER_SOURCE_VARIABLES = {
+    'sea_surface_wave_from_direction': ('VMDR', None, None, 'degree'),
+    'sea_surface_wave_period_at_variance_spectral_density_maximum': ('VTPK', None, None, 's'),
+    'sea_surface_wave_significant_height': ('VHM0', None, None, 'm'),
+    'northward_sea_water_velocity': ('vtotal', None, 0.5, 'm / s'),
+    'eastward_sea_water_velocity': ('utotal', None, 0.5, 'm / s'),
+    'air_pressure_at_mean_sea_level': ('Pressure_reduced_to_MSL_msl', None, None, 'Pa'),
+    'sea_water_temperature': ('thetao', None, 0.5, 'deg_C'),
+    'sea_water_salinity': ('so', None, 0.5, '0.001'),
+    'surface_temperature': ('Temperature_surface', None, None, 'K'),
+    'eastward_wind': ('u-component_of_wind_height_above_ground', 10, None, 'm / s'),
+    'northward_wind': ('v-component_of_wind_height_above_ground', 10, None, 'm / s'),
+}
 
 
 # Boat: Main class for boats. Classes 'Tanker' and 'SailingBoat' derive from it
@@ -51,6 +73,7 @@ class Boat(ABC):
         self.under_keel_clearance = ship_config.BOAT_UNDER_KEEL_CLEARANCE * u.meter
         self.draught_aft = ship_config.BOAT_DRAUGHT_AFT * u.meter
         self.draught_fore = ship_config.BOAT_DRAUGHT_FORE * u.meter
+        self.fuel_type = ship_config.BOAT_FUEL_TYPE
         self.weather_data = None
 
         self.time_min_max = [None, None]
@@ -87,11 +110,59 @@ class Boat(ABC):
         return needs_water_depth.value
 
     @abstractmethod
-    def get_ship_parameters(self, courses, lats, lons, time, speed, unique_coords=False) -> ShipParams:
-        """Return `ShipParams` for the requested positions and times.
+    def provided_outputs(self) -> list[Union[str, OutputSpec]]:
+        """Return the outputs the consumption model provides.
+
+        Outputs are names from the output catalogue (``ship/output_catalogue.yaml``) or ``OutputSpec`` objects for
+        model-specific outputs that are not part of the catalogue. All outputs are optional; algorithms that
+        need an output check for it (see ``require_outputs``).
+
+        :return: provided outputs
+        :rtype: list[str | OutputSpec]
+        """
+        raise NotImplementedError()
+
+    @cached_property
+    def output_specs(self) -> dict[str, OutputSpec]:
+        """Declared outputs by name; checked against the output catalogue (see ``ShipFactory``)."""
+        return resolve_outputs(self.provided_outputs())
+
+    def require_outputs(self, names: Iterable[str], purpose: str):
+        """Check that the consumption model provides the outputs ``names``, which ``purpose`` needs.
+
+        :param names: names of outputs
+        :type names: Iterable[str]
+        :param purpose: what needs the outputs, used in the error message (e.g. ``'the isofuel algorithm'``)
+        :type purpose: str
+        :raises WRTConfigError: if an output is not provided
+        """
+        missing = [name for name in names if name not in self.output_specs]
+        if missing:
+            raise WRTConfigError(f"{purpose[0].upper()}{purpose[1:]} needs the outputs {', '.join(missing)}, but the "
+                                 f"consumption model '{type(self).__name__}' does not provide them.")
+
+    def make_ship_state(self, data: Mapping[str, u.Quantity]) -> ShipState:
+        """Create the ``ShipState`` of the consumption model.
+
+        The result is checked against the declared outputs (``provided_outputs``) and converted to the units of
+        the output catalogue. The fuel type from the ship configuration is added as metadata.
+
+        :param data: outputs by name
+        :type data: Mapping[str, astropy.units.Quantity]
+        :return: checked ship state
+        :rtype: ShipState
+        """
+        result = ShipState(data, meta={'fuel_type': self.fuel_type})
+        return result.check_outputs(self.output_specs, type(self).__name__)
+
+    @abstractmethod
+    def get_ship_parameters(self, courses, lats, lons, time, speed,
+                            unique_coords=False) -> tuple[ShipState, EnvironmentAlongRoute]:
+        """Return the ship states and the environmental values for the requested positions and times.
 
         Sub-classes must override this method to provide vessel-specific power,
-        RPM and fuel estimations.
+        RPM and fuel estimations. The ship state needs to contain exactly the
+        outputs declared by ``provided_outputs`` (use ``make_ship_state``).
 
         :param courses: course angles for each routing segment (radians or degrees
             depending on caller conventions).
@@ -107,8 +178,8 @@ class Boat(ABC):
         :param unique_coords: if True, the implementation may assume coordinates
             are unique and optimise lookups accordingly.
         :type unique_coords: bool
-        :return: a `ShipParams` instance populated for each requested segment.
-        :rtype: ShipParams
+        :return: ship state and environmental values, one value per requested segment
+        :rtype: tuple[ShipState, EnvironmentAlongRoute]
         """
         raise NotImplementedError()
 
@@ -120,92 +191,38 @@ class Boat(ABC):
         """
         return None
 
-    def evaluate_weather(self, ship_params, lats, lons, time):
-        """Populate weather-related fields of a `ShipParams` object.
+    def evaluate_weather(self, lats, lons, time) -> EnvironmentAlongRoute:
+        """Sample the environmental values at the given positions and times.
 
         This method reads the NetCDF file referenced by ``self.weather_path`` and
-        interpolates (nearest) the required variables to the provided
-        coordinates and times. The populated fields on ``ship_params`` include
-        wave height, wave period, wave direction, wind and current components,
-        pressure, temperatures and salinity.
+        interpolates (nearest) the variables listed in ``WEATHER_SOURCE_VARIABLES``
+        to the provided coordinates and times. Values that are missing in the weather data are NaN.
 
-        :param ship_params: `ShipParams` instance to populate.
-        :type ship_params: ShipParams
         :param lats: latitudes for the lookups.
         :type lats: array-like
         :param lons: longitudes for the lookups.
         :type lons: array-like
         :param time: times for the lookups (array-like, datetime-like objects).
         :type time: array-like
-        :return: the same ``ship_params`` instance populated with weather fields.
-        :rtype: ShipParams
+        :return: environmental values with canonical names and catalogue units
+        :rtype: EnvironmentAlongRoute
         """
         weather_data = self.get_weather_data()
         n_coords = len(lats)
-
-        wave_height = []
-        wave_direction = []
-        wave_period = []
-        u_wind_speed = []
-        v_wind_speed = []
-        u_currents = []
-        v_currents = []
-        pressure = []
-        air_temperature = []
-        salinity = []
-        water_temperature = []
 
         if self.time_min_max == [None, None]:
             self.time_min_max = [weather_data['time'].min(), weather_data['time'].max()]
             self.lat_min_max = [weather_data['latitude'].min(), weather_data['latitude'].max()]
             self.lon_min_max = [weather_data['longitude'].min(), weather_data['longitude'].max()]
 
-            # print('XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')
-            # print('Coverage of weather data: ')
-            # print(f'time range: {self.time_min_max[0]} - {self.time_min_max[1]}')
-            # print(f'latitude range: {self.lat_min_max[0]} - {self.lat_min_max[1]}')
-            # print(f'longitude range: {self.lon_min_max[0]} - {self.lon_min_max[1]}')
-            # print('XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')
+        env = {}
+        for name, (source_name, height, depth, unit) in WEATHER_SOURCE_VARIABLES.items():
+            values = [self.approx_weather(weather_data[source_name], lats[i_coord], lons[i_coord], time[i_coord],
+                                          height, depth)
+                      for i_coord in range(0, n_coords)]
+            env[name] = np.array(values, dtype='float32') * u.Unit(unit)
 
-        for i_coord in range(0, n_coords):
-            wave_direction.append(
-                self.approx_weather(weather_data['VMDR'], lats[i_coord], lons[i_coord], time[i_coord]))
-            wave_period.append(self.approx_weather(weather_data['VTPK'], lats[i_coord], lons[i_coord], time[i_coord]))
-            wave_height.append(self.approx_weather(weather_data['VHM0'], lats[i_coord], lons[i_coord], time[i_coord]))
-            v_currents.append(
-                self.approx_weather(weather_data['vtotal'], lats[i_coord], lons[i_coord], time[i_coord], None, 0.5))
-            u_currents.append(
-                self.approx_weather(weather_data['utotal'], lats[i_coord], lons[i_coord], time[i_coord], None, 0.5))
-            pressure.append(
-                self.approx_weather(weather_data['Pressure_reduced_to_MSL_msl'], lats[i_coord], lons[i_coord],
-                                    time[i_coord]))
-            water_temperature.append(
-                self.approx_weather(weather_data['thetao'], lats[i_coord], lons[i_coord], time[i_coord], None, 0.5))
-            salinity.append(
-                self.approx_weather(weather_data['so'], lats[i_coord], lons[i_coord], time[i_coord], None, 0.5))
-            air_temperature.append(
-                self.approx_weather(weather_data['Temperature_surface'], lats[i_coord], lons[i_coord], time[i_coord]))
-            u_wind_speed.append(
-                self.approx_weather(weather_data['u-component_of_wind_height_above_ground'], lats[i_coord],
-                                    lons[i_coord], time[i_coord], 10))
-            v_wind_speed.append(
-                self.approx_weather(weather_data['v-component_of_wind_height_above_ground'], lats[i_coord],
-                                    lons[i_coord], time[i_coord], 10))
-
-        ship_params.wave_direction = np.array(wave_direction, dtype='float32') * u.radian
-        ship_params.wave_period = np.array(wave_period, dtype='float32') * u.second
-        ship_params.wave_height = np.array(wave_height, dtype='float32') * u.meter
-        ship_params.u_wind_speed = np.array(u_wind_speed, dtype='float32') * u.meter / u.second
-        ship_params.v_wind_speed = np.array(v_wind_speed, dtype='float32') * u.meter / u.second
-        ship_params.v_currents = np.array(v_currents, dtype='float32') * u.meter / u.second
-        ship_params.u_currents = np.array(u_currents, dtype='float32') * u.meter / u.second
-        ship_params.pressure = np.array(pressure, dtype='float32') * u.kg / (u.meter * u.second ** 2)
-        ship_params.air_temperature = np.array(air_temperature, dtype='float32') * u.Kelvin
-        ship_params.air_temperature = ship_params.air_temperature.to(u.deg_C, equivalencies=u.temperature())
-        ship_params.salinity = np.array(salinity, dtype='float32') * 0.001 * u.dimensionless_unscaled
-        ship_params.water_temperature = np.array(water_temperature, dtype='float32') * u.deg_C
-
-        return ship_params
+        return EnvironmentAlongRoute(env).check_variables()
 
     def approx_weather(self, var, lats, lons, time, height=None, depth=None):
 
@@ -216,7 +233,7 @@ class Boat(ABC):
             ship_var = ship_var.sel(height_above_ground=height, method='nearest', drop=False)
         if depth:
             ship_var = ship_var.sel(depth=depth, method='nearest', drop=False)
-        ship_var = ship_var.fillna(0).to_numpy()
+        ship_var = ship_var.to_numpy()
 
         return ship_var
 
@@ -249,40 +266,13 @@ class ConstantFuelBoat(Boat):
         logger.info(form.get_log_step('boat fuel rate' + str(self.fuel_rate), 1))
         form.print_line()
 
+    def provided_outputs(self):
+        return ['fuel_rate', 'speed']
+
     def get_ship_parameters(self, courses, lats, lons, time, speed, unique_coords=False):
-        debug = False
         n_requests = len(courses)
-
-        dummy_array = np.full(n_requests, -99)
-        fuel_array = np.full(n_requests, self.fuel_rate)
-
-        ship_params = ShipParams(
-            fuel_rate=fuel_array * u.kg / u.s,
-            power=dummy_array * u.Watt,
-            rpm=dummy_array * u.Hz,
-            speed=dummy_array * u.meter / u.second,
-            r_wind=dummy_array * u.N,
-            r_calm=dummy_array * u.N,
-            r_waves=dummy_array * u.N,
-            r_shallow=dummy_array * u.N,
-            r_roughness=dummy_array * u.N,
-            wave_height=dummy_array * u.meter,
-            wave_direction=dummy_array * u.radian,
-            wave_period=dummy_array * u.second,
-            u_currents=dummy_array * u.meter / u.second,
-            v_currents=dummy_array * u.meter / u.second,
-            u_wind_speed=dummy_array * u.meter / u.second,
-            v_wind_speed=dummy_array * u.meter / u.second,
-            pressure=dummy_array * u.kg / u.meter / u.second ** 2,
-            air_temperature=dummy_array * u.deg_C,
-            salinity=dummy_array * u.dimensionless_unscaled,
-            water_temperature=dummy_array * u.deg_C,
-            status=dummy_array,
-            message=np.full(n_requests, "")
-        )
-
-        if (debug):
-            ship_params.print()
-            form.print_step('fuel result' + str(ship_params.get_fuel_rate()))
-
-        return ship_params
+        ship_state = self.make_ship_state({
+            'fuel_rate': np.full(n_requests, self.fuel_rate.value) * self.fuel_rate.unit,
+            'speed': speed,
+        })
+        return ship_state, EnvironmentAlongRoute()

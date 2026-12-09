@@ -20,10 +20,18 @@ WeatherRoutingTool.ship.ship\_factory module
    :undoc-members:
    :show-inheritance:
 
-WeatherRoutingTool.ship.shipparams module
------------------------------------------
+WeatherRoutingTool.ship.output\_catalogue module
+------------------------------------------------
 
-.. automodule:: WeatherRoutingTool.ship.shipparams
+.. automodule:: WeatherRoutingTool.ship.output_catalogue
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.ship.ship\_result module
+-------------------------------------------
+
+.. automodule:: WeatherRoutingTool.ship.ship_state
    :members:
    :undoc-members:
    :show-inheritance:

@@ -10,7 +10,7 @@ from shapely.geometry import box, LineString, Point
 
 from WeatherRoutingTool.constraints.route_postprocessing import RoutePostprocessing
 from WeatherRoutingTool.routeparams import RouteParams
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 
 test_seamark_gdf = gpd.GeoDataFrame(
@@ -95,30 +95,7 @@ def route_postprocessing(direct_power_boat):
                            datetime(2022, 12, 19) + timedelta(hours=3)])
     dummy = np.array([0, 0, 0, 0])
 
-    sp = ShipParams(
-        fuel_rate=dummy * u.kg / u.second,
-        power=dummy * u.Watt,
-        rpm=dummy * u.Hz,
-        speed=dummy * u.m / u.s,
-        r_calm=dummy * u.N,
-        r_wind=dummy * u.N,
-        r_waves=dummy * u.N,
-        r_shallow=dummy * u.N,
-        r_roughness=dummy * u.N,
-        wave_height=dummy * u.meter,
-        wave_direction=dummy * u.radian,
-        wave_period=dummy * u.second,
-        u_currents=dummy * u.meter / u.second,
-        v_currents=dummy * u.meter / u.second,
-        u_wind_speed=dummy * u.meter / u.second,
-        v_wind_speed=dummy * u.meter / u.second,
-        pressure=dummy * u.kg / u.meter / u.second ** 2,
-        air_temperature=dummy * u.deg_C,
-        salinity=dummy * u.dimensionless_unscaled,
-        water_temperature=dummy * u.deg_C,
-        status=3,
-        message="",
-    )
+    sp = ShipState({'fuel_rate': dummy * u.kg / u.second, 'speed': dummy * u.m / u.s})
 
     rp = RouteParams(
         count=2,
@@ -132,7 +109,7 @@ def route_postprocessing(direct_power_boat):
         course_per_step=dummy,
         dists_per_step=dist,
         starttime_per_step=start_time,
-        ship_params_per_step=sp
+        ship_state_per_step=sp
     )
     with engine.connect() as conn:
         yield RoutePostprocessing(rp, direct_power_boat, db_engine=conn.connection)

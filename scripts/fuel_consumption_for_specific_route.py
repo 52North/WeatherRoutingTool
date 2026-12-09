@@ -25,8 +25,9 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, sog, output_route):
     speed = np.full(waypoint_dict['courses'].shape[0], sog) * u.meter / u.second
     boat.load_data()
 
-    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                           waypoint_dict['start_lons'], waypoint_dict['start_times'], speed)
+    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                                        waypoint_dict['start_lons'], waypoint_dict['start_times'],
+                                                        speed)
 
     start = (lat[0], lon[0])
     finish = (lat[-1], lon[-1])
@@ -50,7 +51,8 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, sog, output_route):
         course_per_step=waypoint_dict['courses'],
         dists_per_step=waypoint_dict['dist'],
         starttime_per_step=waypoint_dict['start_times'],
-        ship_params_per_step=ship_params)
+        ship_state_per_step=ship_params,
+        environment_per_step=environment)
 
     if geojsondir:
         filename = output_route

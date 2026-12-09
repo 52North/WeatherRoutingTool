@@ -1,11 +1,13 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
+import numpy as np
 from astropy import units as u
 from geovectorslib import geod
 from matplotlib import figure, pyplot
 
 import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.algorithms.data_utils import get_speed_from_arrival_time
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
@@ -57,6 +59,36 @@ class RoutingAlg:
 
     def get_boat_speed(self):
         return self.boat_speed
+
+    def get_constant_speed_timing(self, lats, lons):
+        """
+        Return speed, distance and start time per step for a route sailed at constant speed.
+
+        The speed is the configured boat speed or, if it is not set, the speed needed to reach the destination at
+        the arrival time. Used by algorithms that find a route without evaluating the consumption model.
+
+        :param lats: latitudes of the waypoints
+        :type lats: Sequence[float]
+        :param lons: longitudes of the waypoints, same length as ``lats``
+        :type lons: Sequence[float]
+        :return: speed per step, distance per step (one value less than waypoints), start time per waypoint (the
+            last one is the arrival time)
+        :rtype: tuple[astropy.units.Quantity, astropy.units.Quantity, list[datetime.datetime]]
+        """
+        lats = np.asarray(lats, dtype=float)
+        lons = np.asarray(lons, dtype=float)
+        nsteps = len(lats) - 1
+        if self.boat_speed is not None:
+            speed = self.boat_speed * np.ones(nsteps)
+        else:
+            bs = get_speed_from_arrival_time(lons=lons, lats=lats, departure_time=self.departure_time,
+                                             arrival_time=self.arrival_time)
+            speed = np.full(nsteps, bs.value) * bs.unit
+        distances = geod.inverse(lats[:-1], lons[:-1], lats[1:], lons[1:])['s12'] * u.meter
+        times_per_step = distances / speed
+        start_times = ([self.departure_time] +
+                       [self.departure_time + timedelta(seconds=t.value) for t in np.cumsum(times_per_step)])
+        return speed, distances, start_times
 
     def init_fig(self, **kwargs):
         pass

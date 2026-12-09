@@ -1,11 +1,13 @@
 import copy
 import json
 import logging
+from datetime import datetime
 from typing import Optional
 
 import numpy as np
 from astropy import units as u
 from geographiclib.geodesic import Geodesic
+from geovectorslib import geod
 from pymoo.core.duplicate import ElementwiseDuplicateElimination
 
 import WeatherRoutingTool.utils.graphics as graphics
@@ -108,33 +110,43 @@ def get_constraints(route: np.ndarray, constraint_list: ConstraintsList, start_t
     return constraints
 
 
-def route_from_geojson(dt: dict) -> list[tuple[float, float]]:
-    """Parse list of waypoints from geojson dict
+def route_from_geojson(dt: dict) -> np.ndarray:
+    """Parse the route array of the genetic algorithm from a GeoJSON dict.
+
+    The speed of every step is read from the property ``speed`` (converted to m/s). If a step has no speed (the
+    consumption model that wrote the file does not provide it), the speeds of all steps are derived from the distance
+    and the time between consecutive waypoints instead (property ``time``, format ``'%Y-%m-%d %H:%M:%S'``). The
+    speed of the last waypoint is a placeholder (-99), as in the other populations.
 
     :param dt: Geojson dictionary
     :type dt: dict
-    :return: List of waypoints as (lat, lon) pair
-    :rtype: list[tuple[float, float]]
+    :return: route array with one row ``(lat, lon, speed in m/s)`` per waypoint
+    :rtype: np.ndarray
     """
+    features = dt["features"]
+    waypoints = np.array([ft["geometry"]["coordinates"][::-1] for ft in features], dtype=float)
 
-    waypoints = [
-        ft["geometry"]["coordinates"][::-1] for ft in dt["features"]
-    ]
-    speed_info = [
-        [ft["properties"]["speed"]["value"]] for ft in dt["features"]
-    ]
-    route = np.hstack((waypoints, speed_info))
+    speed_props = [ft["properties"].get("speed") for ft in features[:-1]]
+    if all(isinstance(prop, dict) and prop.get("value") is not None for prop in speed_props):
+        speeds = np.array([(prop["value"] * u.Unit(prop.get("unit", "m/s"))).to_value(u.meter / u.second)
+                           for prop in speed_props])
+    else:
+        lats, lons = waypoints[:, 0], waypoints[:, 1]
+        dists = geod.inverse(lats[:-1], lons[:-1], lats[1:], lons[1:])['s12']
+        times = np.array([datetime.strptime(ft["properties"]["time"], '%Y-%m-%d %H:%M:%S') for ft in features],
+                         dtype='datetime64[s]')
+        speeds = dists / (np.diff(times) / np.timedelta64(1, 's'))
 
-    return route
+    return np.column_stack((waypoints, np.append(speeds, -99.)))
 
 
-def route_from_geojson_file(path: str) -> list[tuple[float, float]]:
+def route_from_geojson_file(path: str) -> np.ndarray:
     """Parse route from geojson file
 
     :param path: Path to geojson file
     :type path: str
-    :return: List of waypoints as a (lat, lon) pair
-    :rtype: list[tuple[float, float]]
+    :return: route array with one row ``(lat, lon, speed in m/s)`` per waypoint, see ``route_from_geojson``
+    :rtype: np.ndarray
     """
 
     with open(path) as fp:

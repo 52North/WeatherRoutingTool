@@ -35,8 +35,8 @@ def run_maripower_test_scenario(config_obj, calmfactor, windfactor, wavefactor, 
 
     print('Running scenario for ' + weather_scenario + ' with maripower setting ' + maripower_scenario)
     boat.print_init()
-    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                           waypoint_dict['start_lons'], waypoint_dict['time'], None, True)
+    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                                        waypoint_dict['start_lons'], waypoint_dict['time'], None, True)
 
     return ship_params
 
@@ -48,8 +48,8 @@ def run_dpm_test_scenario(config_obj, waypoint_dict, weather_scenario):
 
     print('Running scenario for ' + weather_scenario + ' with direct power method')
 
-    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                           waypoint_dict['start_lons'], waypoint_dict['time'], None, True)
+    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                                        waypoint_dict['start_lons'], waypoint_dict['time'], None, True)
     boat.print_init()
 
     return ship_params
@@ -66,8 +66,8 @@ def plot_power_vs_courses(nominator_list, label_list, denominator_obj, courses,
         nominator = None
         denominator = None
         if fuel_type == 'power':
-            nominator = nominator_list[irp].get_power()
-            denominator = denominator_obj.get_power()
+            nominator = nominator_list[irp]['power']
+            denominator = denominator_obj['power']
             ylabel = 'power consumption'
         else:
             nominator = nominator_list[irp].get_fuel()

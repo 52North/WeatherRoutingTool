@@ -27,7 +27,7 @@ def plot_status(ax, routparam, cmap, norm, x_min, x_max, y_min, y_max, legend_st
     if y_max <= y.max():
         y_max = y.max()
 
-    status_val = routparam.ship_params_per_step.get_status()
+    status_val = routparam.ship_state_per_step.get('status')
     points = np.array([x, y]).T.reshape(-1, 1, 2)
     segments = np.concatenate([points[:-1], points[1:]], axis=1)
 

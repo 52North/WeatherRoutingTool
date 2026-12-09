@@ -125,8 +125,9 @@ class RoutingProblem(ElementwiseProblem):
 
         :param route: A 2D numpy array where columns represent [latitude, longitude, speed].
         :type route: np.ndarray
-        :return: A dictionary containing the total fuel consumption ('fuel_sum'), further ship parameters
-          ('shipparams'), and the objective value for the arrival-time accuracy.
+        :return: A dictionary containing the total fuel consumption ('fuel_sum'), the results of the consumption model
+          ('shipparams'), the environmental values ('environment'), the boat speed per route segment ('speed'), and
+          the objective value for the arrival-time accuracy.
         :rtype: dict
         """
         debug = False
@@ -152,7 +153,7 @@ class RoutingProblem(ElementwiseProblem):
             self.departure_time,
             bs, )
 
-        shipparams = self.boat.get_ship_parameters(
+        shipparams, environment = self.boat.get_ship_parameters(
             courses=route_dict['courses'],
             lats=route_dict['start_lats'],
             lons=route_dict['start_lons'],
@@ -161,7 +162,7 @@ class RoutingProblem(ElementwiseProblem):
         )
 
         if "fuel_consumption" in self.objectives.keys():
-            fuel = shipparams.get_fuel_rate()
+            fuel = shipparams['fuel_rate']
             fuel = fuel * route_dict['travel_times']
             fuel_spread = np.max(fuel) - np.min(fuel)
             fuel_obj = np.sum(fuel)
@@ -205,5 +206,6 @@ class RoutingProblem(ElementwiseProblem):
                 print('time_diff: ', time_diff)
                 print('time obj.: ', time_obj)
 
-        return {"fuel_sum": fuel_obj, "shipparams": shipparams, "time_obj": time_obj, "delay": delay,
+        return {"fuel_sum": fuel_obj, "shipparams": shipparams, "environment": environment, "speed": bs,
+                "time_obj": time_obj, "delay": delay,
                 "start_times": route_dict["start_times"]}

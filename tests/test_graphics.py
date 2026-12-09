@@ -6,7 +6,7 @@ from astropy import units as u
 
 import WeatherRoutingTool.utils.graphics as graphics
 from WeatherRoutingTool.routeparams import RouteParams
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.ship.ship_state import ShipState
 
 
 def test_plot_power_vs_dist():
@@ -22,9 +22,7 @@ def test_plot_power_vs_dist():
          datetime.datetime(2022, 12, 19) + datetime.timedelta(days=360),
          datetime.datetime(2022, 12, 19) + datetime.timedelta(days=400)])
 
-    sp = ShipParams(fuel_consumed, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list,
-                    dummy_list, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list,
-                    dummy_list, dummy_list, dummy_list, dummy_list, dummy_list, dummy_list)
+    sp = ShipState({'fuel_rate': fuel_consumed, 'speed': np.full(3, 6.) * u.m / u.s})
 
     route = RouteParams(count=count,  # routing step
                         start=dummy_list,  # lat, lon at start
@@ -36,7 +34,7 @@ def test_plot_power_vs_dist():
                         course_per_step=dummy_list * u.degree,
                         dists_per_step=dist_per_step * u.meter,
                         starttime_per_step=time_per_step,
-                        ship_params_per_step=sp, gcr=dummy_list)
+                        ship_state_per_step=sp, gcr=dummy_list)
     fig, ax = plt.subplots(figsize=(12, 8), dpi=96)
     route.plot_power_vs_dist(0, "Route X", "fuel", ax)
 

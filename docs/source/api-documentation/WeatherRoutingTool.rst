@@ -9,6 +9,7 @@ Subpackages
 
    WeatherRoutingTool.algorithms
    WeatherRoutingTool.constraints
+   WeatherRoutingTool.environmental_data
    WeatherRoutingTool.ship
    WeatherRoutingTool.utils
 

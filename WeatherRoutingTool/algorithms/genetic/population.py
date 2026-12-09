@@ -483,7 +483,7 @@ class GcrSliderPopulation(Population):
             # filename = f"{str(uuid.uuid4())}.geojson"
             # route.write_to_geojson(filename)
             # np.append creates a copy of the original array
-            speed = np.append(route.ship_params_per_step.speed, -99 * u.meter / u.second)
+            speed = np.append(route.get_speed_per_step(), -99 * u.meter / u.second)
             route = [[route.lats_per_step[i], route.lons_per_step[i], speed[i]] for i in
                      range(0, len(route.lats_per_step))]
             route = np.array(route)

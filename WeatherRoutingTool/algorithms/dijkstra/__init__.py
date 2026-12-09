@@ -7,7 +7,6 @@ from typing import Generator
 
 import networkx as nx
 import numpy as np
-from astropy import units as u
 from geographiclib.geodesic import Geodesic
 from geographiclib.geodesicline import GeodesicLine
 from global_land_mask import is_land
@@ -17,7 +16,7 @@ from WeatherRoutingTool.algorithms.routingalg import RoutingAlg
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.weather import WeatherCond
 
 logger = logging.getLogger("WRT.dijkstra")
@@ -99,30 +98,10 @@ class DijkstraGlobalLandMask(RoutingAlg):
         path_sub = [path[i] for i in range_including_last_element(path, self.step)]
         lons, lats = list(zip(*path_sub))
 
-        ship_params = ShipParams(
-            speed=np.zeros(len(path_sub)-1) * u.meter/u.second,
-            fuel_rate=np.zeros(len(path_sub)-1) * u.kg/u.second,
-            power=np.zeros(len(path_sub)-1) * u.Watt,
-            rpm=np.zeros(len(path_sub)-1) * 1/u.minute,
-            r_calm=np.zeros(len(path_sub)-1) * u.newton,
-            r_wind=np.zeros(len(path_sub)-1) * u.newton,
-            r_waves=np.zeros(len(path_sub)-1) * u.newton,
-            r_shallow=np.zeros(len(path_sub)-1) * u.newton,
-            r_roughness=np.zeros(len(path_sub)-1) * u.newton,
-            wave_height=np.zeros(len(path_sub)-1) * u.meter,
-            wave_direction=np.zeros(len(path_sub)-1) * u.radian,
-            wave_period=np.zeros(len(path_sub)-1) * u.second,
-            u_currents=np.zeros(len(path_sub)-1) * u.meter/u.second,
-            v_currents=np.zeros(len(path_sub)-1) * u.meter/u.second,
-            u_wind_speed=np.zeros(len(path_sub)-1) * u.meter/u.second,
-            v_wind_speed=np.zeros(len(path_sub)-1) * u.meter/u.second,
-            pressure=np.zeros(len(path_sub)-1) * u.kg/u.meter/u.second**2,
-            air_temperature=np.zeros(len(path_sub)-1) * u.deg_C,
-            salinity=np.zeros(len(path_sub)-1) * u.dimensionless_unscaled,
-            water_temperature=np.zeros(len(path_sub)-1) * u.deg_C,
-            status=np.zeros(len(path_sub)-1),
-            message=np.array([""]*(len(path_sub)-1))
-        )
+        speed, distances, start_times = self.get_constant_speed_timing(lats, lons)
+
+        # the consumption model is not evaluated
+        ship_params = ShipState({'speed': speed}, meta={'fuel_type': boat.fuel_type})
 
         route = RouteParams(
             count=len(path_sub) - 2,
@@ -134,9 +113,9 @@ class DijkstraGlobalLandMask(RoutingAlg):
             lats_per_step=lats,
             lons_per_step=lons,
             course_per_step=0,
-            dists_per_step=[0]*len(path_sub),
-            starttime_per_step=[0]*len(path_sub),
-            ship_params_per_step=ship_params,
+            dists_per_step=distances,
+            starttime_per_step=start_times,
+            ship_state_per_step=ship_params,
         )
         return route
 

@@ -45,6 +45,8 @@ class ShipFactory:
 
         if not ship:
             raise WRTConfigError(f"The ship type '{boat_type}' is not available.")
+        # check the declared outputs against the output catalogue
+        logger.info(f"Outputs of the consumption model: {', '.join(ship.output_specs)}")
         ship.load_data()
         ship.check_data_meaningful()
         ship.print_init()

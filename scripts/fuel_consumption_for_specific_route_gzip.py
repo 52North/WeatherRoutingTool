@@ -14,7 +14,7 @@ from astropy import units as u
 
 from WeatherRoutingTool.config import Config, set_up_logging
 from WeatherRoutingTool.routeparams import RouteParams
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.utils.graphics import get_figure_path
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.ship.maripower_tanker import MariPowerTanker
@@ -36,8 +36,8 @@ def run_maripower_test_scenario(calmfactor, windfactor, wavefactor, waypoint_dic
 
     print('Running maripower setting ' + maripower_scenario)
 
-    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                           waypoint_dict['start_lons'], time[:-1], sog)
+    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                                        waypoint_dict['start_lons'], time[:-1], sog)
 
     start = (lat[0], lon[0])
     finish = (lat[-1], lon[-1])
@@ -54,7 +54,8 @@ def run_maripower_test_scenario(calmfactor, windfactor, wavefactor, waypoint_dic
         course_per_step=waypoint_dict['courses'],
         dists_per_step=waypoint_dict['dist'],
         starttime_per_step=time,
-        ship_params_per_step=ship_params)
+        ship_state_per_step=ship_params,
+        environment_per_step=environment)
 
     if geojsondir:
         filename = os.path.join(geojsondir, 'route_' + maripower_scenario + '.json')
@@ -70,8 +71,8 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, maripower_scenario, sog):
 
     print('Running direct power boat setting ' + maripower_scenario)
 
-    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                           waypoint_dict['start_lons'], time[:-1], sog)
+    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                                        waypoint_dict['start_lons'], time[:-1], sog)
 
     start = (lat[0], lon[0])
     finish = (lat[-1], lon[-1])
@@ -88,7 +89,8 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, maripower_scenario, sog):
         course_per_step=waypoint_dict['courses'],
         dists_per_step=waypoint_dict['dist'],
         starttime_per_step=time,
-        ship_params_per_step=ship_params)
+        ship_state_per_step=ship_params,
+        environment_per_step=environment)
 
     if geojsondir:
         filename = os.path.join(geojsondir, 'route_' + maripower_scenario + '.json')
@@ -221,9 +223,12 @@ if __name__ == "__main__":
         # boat = DirectPowerBoat(ship_config)
         # power = power * boat.power_at_sp * 0.01 * 4 / 3  # power_at_sp is 75% of SMCR power
 
-        ship_params = ShipParams.set_default_array_1D(len(lon))
-        ship_params.fuel_rate = fuel_rate
-        ship_params.power = power * 6500 / 100 * u.kW
+        # measured values per route segment
+        ship_params = ShipState({
+            'fuel_rate': fuel_rate[:-1],
+            'speed': sog,
+            'power': power[:-1] * 6500 / 100 * u.kW,
+        })
 
         start = (lat[0], lon[0])
         finish = (lat[-1], lon[-1])
@@ -240,7 +245,7 @@ if __name__ == "__main__":
             course_per_step=waypoint_dict['courses'],
             dists_per_step=waypoint_dict['dist'],
             starttime_per_step=time,
-            ship_params_per_step=ship_params,
+            ship_state_per_step=ship_params,
         )
 
         if routepath:

@@ -22,7 +22,10 @@ import WeatherRoutingTool.utils.graphics as graphics
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.utils.errors import WRTAPIError
 from WeatherRoutingTool.utils.formatting import NumpyArrayEncoder
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.environmental_data.catalogue import get_variable, variable_catalogue
+from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
+from WeatherRoutingTool.ship.output_catalogue import OutputSpec, output_catalogue, output_name_to_spec
+from WeatherRoutingTool.ship.ship_state import ShipState
 
 logger = logging.getLogger('WRT.Routeparams')
 
@@ -33,10 +36,10 @@ class RouteParams:
     distance from one coordinate pair to the following). The parameters for each routing step are tied to the start
     point of each route segment. Since the number of routing steps is by one smaller than the number of coordinate
     pairs, the arrays of this container class exhibit different lengths:
-        - Type 1: count + 1: dists_per_step, ship_params_per_step, courses_per_step
+        - Type 1: count + 1: dists_per_step, ship_state_per_step, environment_per_step, courses_per_step
         - Type 2: count + 2: lats_per_step, lons_per_step, starttime_per_step
     When the RouteParams object is written to json file, the full arrays of type 2 are written. The corresponding values
-    from the arrays of type 1 are set to -99 for the last coordinate pair.
+    from the arrays of type 1 are set to null for the last coordinate pair.
 
     :param count: number of routing steps minus one, i.e. the number of route segments is ``count + 1``
     :type count: int
@@ -60,8 +63,10 @@ class RouteParams:
     :type dists_per_step: astropy.units.Quantity
     :param starttime_per_step: time at the beginning of each step and arrival time at the destination (type 2)
     :type starttime_per_step: numpy.ndarray
-    :param ship_params_per_step: ship parameters for every step (type 1)
-    :type ship_params_per_step: ShipParams
+    :param ship_state_per_step: results of the consumption model for every step (type 1)
+    :type ship_state_per_step: ShipState
+    :param environment_per_step: environmental values at the start of every step (type 1); empty if not available
+    :type environment_per_step: EnvironmentAlongRoute or None
     """
 
     count: int  # routing step (starting from 0)
@@ -71,7 +76,8 @@ class RouteParams:
     route_type: str  # route name
     time: timedelta  # travel time needed for the route (s)
 
-    ship_params_per_step: ShipParams  # ship parameters per routing step
+    ship_state_per_step: ShipState  # results of the consumption model per routing step
+    environment_per_step: EnvironmentAlongRoute  # environmental values per routing step
     lats_per_step: tuple  # latitude at beginning of each step + latitude destination (0-360°)
     lons_per_step: tuple  # longitude at beginning of each step + longitude destination (0-360°)
     course_per_step: tuple  # course per step (0-360°)
@@ -79,7 +85,7 @@ class RouteParams:
     starttime_per_step: tuple  # start time at beginning of each step + time when destination is reached
 
     def __init__(self, count, start, finish, gcr, route_type, time, lats_per_step, lons_per_step, course_per_step,
-                 dists_per_step, starttime_per_step, ship_params_per_step):
+                 dists_per_step, starttime_per_step, ship_state_per_step, environment_per_step=None):
         self.count = count
         self.start = start
         self.finish = finish
@@ -91,7 +97,10 @@ class RouteParams:
         self.course_per_step = course_per_step
         self.dists_per_step = dists_per_step
         self.starttime_per_step = starttime_per_step
-        self.ship_params_per_step = ship_params_per_step
+        self.ship_state_per_step = ship_state_per_step
+        self.environment_per_step = environment_per_step if environment_per_step is not None \
+            else EnvironmentAlongRoute()
+        self._warned_missing_outputs = set()  # outputs for which has_output already logged a warning
 
     def print_route(self):
         form.print_line()
@@ -106,7 +115,9 @@ class RouteParams:
         logger.info('gcr traveled per step (m): ' + str(self.dists_per_step))
         logger.info('time at start of each step: ' + str(self.starttime_per_step))
 
-        self.ship_params_per_step.print()
+        for table in (self.ship_state_per_step, self.environment_per_step):
+            for name, values in table.items():
+                logger.info(f'{name}: {values}')
 
         logger.info('full fuel consumed (kg): ' + str(self.get_full_fuel()))
         logger.info('full travel time (h): ' + str(self.time))
@@ -124,10 +135,6 @@ class RouteParams:
             raise ValueError('Route finsh not matching')
         if not (np.array_equal(self.time, route2.time)):
             raise ValueError('Route time not matching: self=' + str(self.time) + ' other=' + str(route2.time))
-        if not (np.array_equal(self.fuel, route2.fuel)):
-            raise ValueError('Route fuel not matching: self=' + str(self.fuel) + ' other=' + str(route2.fuel))
-        if not (np.array_equal(self.rpm, route2.rpm)):
-            raise ValueError('Route rpm not matching')
         if not (np.array_equal(self.lats_per_step, route2.lats_per_step)):
             raise ValueError('Route lats_per_step not matching')
         if not (np.array_equal(self.lons_per_step, route2.lons_per_step)):
@@ -136,6 +143,10 @@ class RouteParams:
             raise ValueError('Route course_per_step not matching')
         if not (np.array_equal(self.dists_per_step, route2.dists_per_step)):
             raise ValueError('Route dists_per_step not matching')
+        if not (self.ship_state_per_step == route2.ship_state_per_step):
+            raise ValueError('Route ship_state_per_step not matching')
+        if not (self.environment_per_step == route2.environment_per_step):
+            raise ValueError('Route environment_per_step not matching')
 
         return bool_equal
 
@@ -146,12 +157,44 @@ class RouteParams:
                    "dists_per_step": self.dists_per_step, "starttime_per_step": self.starttime_per_step}
         return rp_dict
 
+    @staticmethod
+    def _ship_output_spec(name, values):
+        """Return the output spec of a ship state entry; model-specific outputs keep their name and unit."""
+        spec = output_catalogue().get(name)
+        if spec is not None:
+            return spec
+        if isinstance(values, u.Quantity):
+            return OutputSpec(name=name, unit=values.unit)
+        kind = 'str' if np.asarray(values).dtype.kind in 'OUS' else 'float'
+        return OutputSpec(name=name, kind=kind)
+
+    @staticmethod
+    def _to_property(values, i, unit=None, kind='float'):
+        """Return the GeoJSON property ``{value, unit}`` of entry ``i``; the value is null if it is missing."""
+        value = None
+        if i < len(values):
+            value = values[i]
+            if isinstance(value, u.Quantity):
+                value = value.to_value(unit, equivalencies=u.temperature())
+            if kind == 'str':
+                value = str(value)
+            elif value is not None and np.isfinite(value):
+                value = int(value) if kind == 'int' else float(value)
+            else:
+                value = None
+        if unit is None:
+            return {'value': value}
+        return {'value': value, 'unit': unit.to_string()}
+
     def write_to_geojson(self, filename):
         """
         Write the route as GeoJSON FeatureCollection of points to a file.
 
         Every coordinate pair (``count + 2`` points) is written as point feature with the coordinates in the order
-        (longitude, latitude). For the destination, all ship parameters are set to -99.
+        (longitude, latitude). The properties of every point are the time, the fuel type, the outputs of the
+        consumption model (names and units from the output catalogue) and the environmental values (canonical names
+        and units from the variable catalogue) as ``{"value": ..., "unit": ...}``. Only variables that are part of
+        the route are written. For the destination, all values are null.
 
         :param filename: path of the output file
         :type filename: str
@@ -162,72 +205,24 @@ class RouteParams:
 
         logger.info(f'Write route parameters to {filename}')
 
+        ship_specs = {name: self._ship_output_spec(name, values) for name, values in self.ship_state_per_step.items()}
+        env_specs = {name: get_variable(name) for name in self.environment_per_step.names()}
+
         for i in range(0, self.count + 2):
             feature = {}
             geometry = {}
             properties = {}
 
             geometry['type'] = 'Point'
-            # geometry['coordinates'] = [self.lats_per_step[i], self.lons_per_step[i]]
             geometry['coordinates'] = [self.lons_per_step[i], self.lats_per_step[i]]
 
             properties['time'] = self.starttime_per_step[i]
-            if i == (self.count + 1):
-                properties['speed'] = {'value': -99, 'unit': 'm/s'}
-                properties['engine_power'] = {'value': -99, 'unit': 'kW'}
-                properties['fuel_consumption'] = {'value': -99, 'unit': 't/h'}
-                properties['fuel_type'] = self.ship_params_per_step.fuel_type
-                properties['propeller_revolution'] = {'value': -99, 'unit': 'rpm'}
-                properties['calm_resistance'] = {'value': -99, 'unit': 'N'}
-                properties['wind_resistance'] = {'value': -99, 'unit': 'N'}
-                properties['wave_resistance'] = {'value': -99, 'unit': 'N'}
-                properties['shallow_water_resistance'] = {'value': -99, 'unit': 'N'}
-                properties['hull_roughness_resistance'] = {'value': -99, 'unit': 'N'}
-                properties['wave_height'] = {'value': -99, 'unit': 'm'}
-                properties['wave_direction'] = {'value': -99, 'unit': 'radian'}
-                properties['wave_period'] = {'value': -99, 'unit': 's'}
-                properties['u_currents'] = {'value': -99, 'unit': 'm/s'}
-                properties['v_currents'] = {'value': -99, 'unit': 'm/s'}
-                properties['u_wind_speed'] = {'value': -99, 'unit': 'm/s'}
-                properties['v_wind_speed'] = {'value': -99, 'unit': 'm/s'}
-                properties['pressure'] = {'value': -99, 'unit': 'Pa'}
-                properties['air_temperature'] = {'value': -99, 'unit': '°C'}
-                properties['salinity'] = {'value': -99, 'unit': '-'}
-                properties['water_temperature'] = {'value': -99, 'unit': '°C'}
-                properties['status'] = {'value': -99}
-                properties['message'] = {'value': ""}
-            else:
-                properties['speed'] = {'value': self.ship_params_per_step.speed[i].value, 'unit': 'm/s'}
-                properties['engine_power'] = {'value': self.ship_params_per_step.power[i].to("kW").value, 'unit': 'kW'}
-                properties['fuel_consumption'] = {
-                    'value': self.ship_params_per_step.fuel_rate[i].to(u.tonne / u.hour).value,
-                    'unit': 't/h'
-                }
-                properties['fuel_type'] = self.ship_params_per_step.fuel_type
-                properties['propeller_revolution'] = {'value': self.ship_params_per_step.rpm[i].value, 'unit': 'rpm'}
-                properties['calm_resistance'] = {'value': self.ship_params_per_step.r_calm[i].value, 'unit': 'N'}
-                properties['wind_resistance'] = {'value': self.ship_params_per_step.r_wind[i].value, 'unit': 'N'}
-                properties['wave_resistance'] = {'value': self.ship_params_per_step.r_waves[i].value, 'unit': 'N'}
-                properties['shallow_water_resistance'] = {'value': self.ship_params_per_step.r_shallow[i].value,
-                                                          'unit': 'N'}
-                properties['hull_roughness_resistance'] = {'value': self.ship_params_per_step.r_roughness[i].value,
-                                                           'unit': 'N'}
-                properties['wave_height'] = {'value': self.ship_params_per_step.wave_height[i].value, 'unit': 'm'}
-                properties['wave_direction'] = {'value': self.ship_params_per_step.wave_direction[i].value,
-                                                'unit': 'radian'}
-                properties['wave_period'] = {'value': self.ship_params_per_step.wave_period[i].value, 'unit': 's'}
-                properties['u_currents'] = {'value': self.ship_params_per_step.u_currents[i].value, 'unit': 'm/s'}
-                properties['v_currents'] = {'value': self.ship_params_per_step.v_currents[i].value, 'unit': 'm/s'}
-                properties['u_wind_speed'] = {'value': self.ship_params_per_step.u_wind_speed[i].value, 'unit': 'm/s'}
-                properties['v_wind_speed'] = {'value': self.ship_params_per_step.v_wind_speed[i].value, 'unit': 'm/s'}
-                properties['pressure'] = {'value': self.ship_params_per_step.pressure[i].value, 'unit': 'Pa'}
-                properties['air_temperature'] = {'value': self.ship_params_per_step.air_temperature[i].value,
-                                                 'unit': '°C'}
-                properties['salinity'] = {'value': self.ship_params_per_step.salinity[i].value, 'unit': '-'}
-                properties['water_temperature'] = {'value': self.ship_params_per_step.water_temperature[i].value,
-                                                   'unit': '°C'}
-                properties['status'] = {'value': self.ship_params_per_step.status[i]}
-                properties['message'] = {'value': self.ship_params_per_step.message[i]}
+            properties['fuel_type'] = self.ship_state_per_step.fuel_type
+            for name, spec in ship_specs.items():
+                properties[spec.output_name] = self._to_property(self.ship_state_per_step[name], i, spec.output_unit,
+                                                                 spec.kind)
+            for name, spec in env_specs.items():
+                properties[name] = self._to_property(self.environment_per_step[name], i, spec.unit)
 
             feature['type'] = 'Feature'
             feature['geometry'] = geometry
@@ -241,15 +236,34 @@ class RouteParams:
         with open(filename, 'w') as file:
             json.dump(rp_dict, file, cls=NumpyArrayEncoder, indent=4)
 
+    @staticmethod
+    def _from_properties(values, unit_string, spec):
+        """Convert the values of one property (without the destination) to an array in the internal unit."""
+        kind = spec.kind
+        if kind == 'str':
+            return np.array(['' if v is None else v for v in values], dtype=object)
+        if kind == 'int' and None not in values:
+            return np.array(values, dtype=int)
+        array = np.array([np.nan if v is None else v for v in values], dtype=float)
+        if unit_string is None:
+            return array
+        quantity = array * u.Unit(unit_string)
+        if spec.unit is not None:
+            quantity = quantity.to(spec.unit, equivalencies=u.temperature())
+        return quantity
+
     @classmethod
     def from_file(cls, filename):
         """
         Create a RouteParams object from a GeoJSON file.
 
-        The start times need to have the format ``'%Y-%m-%d %H:%M:%S'``. The values of the ship parameters are
-        converted to SI units (power in W, fuel rate in kg/s) and the values of the last point are dropped. The
-        distances per step are calculated from the coordinates; courses are not read and set to -99. The route type
-        is set to ``'read_from_file'`` and ``gcr`` to -99.
+        The start times need to have the format ``'%Y-%m-%d %H:%M:%S'``. Every property of the form
+        ``{"value": ..., "unit": ...}`` is read: names of the output catalogue are added to the ship state
+        (converted to the internal units), canonical names of the variable catalogue to the environmental values.
+        Other properties are added to the ship state with their name and unit (as text if a value is a string).
+        Null values are read as NaN and the values of the last point are dropped. The distances per step are
+        calculated from the coordinates; courses are not read and set to -99. The route type is set to
+        ``'read_from_file'`` and ``gcr`` to -99.
 
         :param filename: path of the GeoJSON file
         :type filename: str
@@ -267,83 +281,39 @@ class RouteParams:
         lats_per_step = np.full(count, -99.)
         lons_per_step = np.full(count, -99.)
         start_time_per_step = np.full(count, datetime.now())
-        speed = np.full(count, -99.)
-        power = np.full(count, -99.)
-        fuel_rate = np.full(count, -99.)
-        rpm = np.full(count, -99.)
-        r_wind = np.full(count, -99.)
-        r_calm = np.full(count, -99.)
-        r_waves = np.full(count, -99.)
-        r_shallow = np.full(count, -99.)
-        r_roughness = np.full(count, -99.)
-        wave_height = np.full(count, -99.)
-        wave_direction = np.full(count, -99.)
-        wave_period = np.full(count, -99.)
-        u_currents = np.full(count, -99.)
-        v_currents = np.full(count, -99.)
-        u_wind_speed = np.full(count, -99.)
-        v_wind_speed = np.full(count, -99.)
-        pressure = np.full(count, -99.)
-        air_temperature = np.full(count, -99.)
-        salinity = np.full(count, -99.)
-        water_temperature = np.full(count, -99.)
         course_per_step = np.full(count - 1, -99.)
-        status = np.full(count, -99)
-        message = np.full(count, "")
-        fuel_type = np.full(count, "")
+        fuel_type = None
+        values = {}  # property name -> list of values
+        unit_strings = {}  # property name -> unit string
 
         for ipoint in range(0, count):
             coord_pair = point_list[ipoint]['geometry']['coordinates']
             lats_per_step[ipoint] = coord_pair[1]
             lons_per_step[ipoint] = coord_pair[0]
 
-            property = point_list[ipoint]['properties']
-            start_time_per_step[ipoint] = datetime.strptime(property['time'], '%Y-%m-%d %H:%M:%S')
-            speed[ipoint] = property['speed']['value']
-            power[ipoint] = property['engine_power']['value']
-            fuel_rate[ipoint] = property['fuel_consumption']['value']
-            fuel_type[ipoint] = property['fuel_type']
-            rpm[ipoint] = property['propeller_revolution']['value']
+            properties = point_list[ipoint]['properties']
+            start_time_per_step[ipoint] = datetime.strptime(properties['time'], '%Y-%m-%d %H:%M:%S')
+            fuel_type = properties.get('fuel_type', fuel_type)
+            for name, prop in properties.items():
+                if isinstance(prop, dict) and 'value' in prop:
+                    values.setdefault(name, []).append(prop['value'])
+                    unit_strings[name] = prop.get('unit')
 
-            r_wind[ipoint] = property['wind_resistance']['value']
-            r_calm[ipoint] = property['calm_resistance']['value']
-            r_waves[ipoint] = property['wave_resistance']['value']
-            r_shallow[ipoint] = property['shallow_water_resistance']['value']
-            r_roughness[ipoint] = property['hull_roughness_resistance']['value']
-            wave_height[ipoint] = property['wave_height']['value']
-            wave_direction[ipoint] = property['wave_direction']['value']
-            wave_period[ipoint] = property['wave_period']['value']
-            u_currents[ipoint] = property['u_currents']['value']
-            v_currents[ipoint] = property['v_currents']['value']
-            u_wind_speed[ipoint] = property['u_wind_speed']['value']
-            v_wind_speed[ipoint] = property['v_wind_speed']['value']
-            pressure[ipoint] = property['pressure']['value']
-            air_temperature[ipoint] = property['air_temperature']['value']
-            salinity[ipoint] = property['salinity']['value']
-            water_temperature[ipoint] = property['water_temperature']['value']
-            status[ipoint] = property['status']['value']
-        #    message[ipoint] = property['message']['value']
-
-        speed = speed[:-1] * u.meter / u.second
-        power = (power[:-1] * u.kiloWatt).to(u.Watt)
-        fuel_rate = (fuel_rate[:-1] * u.tonne / u.hour).to(u.kg / u.second)
-        rpm = rpm[:-1] * 1 / u.minute
-        r_wind = r_wind[:-1] * u.newton
-        r_calm = r_calm[:-1] * u.newton
-        r_waves = r_waves[:-1] * u.newton
-        r_shallow = r_shallow[:-1] * u.newton
-        r_roughness = r_roughness[:-1] * u.newton
-        wave_height = wave_height[:-1] * u.meter
-        wave_direction = wave_direction[:-1] * u.radian
-        wave_period = wave_period[:-1] * u.second
-        u_currents = u_currents[:-1] * u.meter / u.second
-        v_currents = v_currents[:-1] * u.meter / u.second
-        u_wind_speed = u_wind_speed[:-1] * u.meter / u.second
-        v_wind_speed = v_wind_speed[:-1] * u.meter / u.second
-        pressure = pressure[:-1] * u.kg / u.meter / u.second ** 2
-        air_temperature = air_temperature[:-1] * u.deg_C
-        salinity = salinity[:-1] * u.dimensionless_unscaled
-        water_temperature = water_temperature[:-1] * u.deg_C
+        output_specs = output_name_to_spec()
+        variables = variable_catalogue()
+        ship_data = {}
+        env_data = {}
+        for name, value_list in values.items():
+            value_list = value_list[:-1]
+            if name in output_specs:
+                spec = output_specs[name]
+                ship_data[spec.name] = cls._from_properties(value_list, unit_strings[name], spec)
+            elif name in variables:
+                env_data[name] = cls._from_properties(value_list, unit_strings[name], variables[name])
+            else:
+                # model-specific output: text if any value is a string, numbers otherwise
+                kind = 'str' if any(isinstance(v, str) for v in value_list) else 'float'
+                ship_data[name] = cls._from_properties(value_list, unit_strings[name], OutputSpec(name=name, kind=kind))
 
         start = (lats_per_step[0], lons_per_step[0])
         finish = (lats_per_step[count - 1], lons_per_step[count - 1])
@@ -355,35 +325,11 @@ class RouteParams:
 
         count = count - 1
 
-        ship_params_per_step = ShipParams(
-            fuel_rate=fuel_rate,
-            power=power,
-            rpm=rpm,
-            speed=speed,
-            r_wind=r_wind,
-            r_calm=r_calm,
-            r_waves=r_waves,
-            r_shallow=r_shallow,
-            r_roughness=r_roughness,
-            wave_height=wave_height,
-            wave_direction=wave_direction,
-            wave_period=wave_period,
-            u_currents=u_currents,
-            v_currents=v_currents,
-            u_wind_speed=u_wind_speed,
-            v_wind_speed=v_wind_speed,
-            pressure=pressure,
-            air_temperature=air_temperature,
-            salinity=salinity,
-            water_temperature=water_temperature,
-            status=status,
-            message=message
-        )
-
         return cls(count=count, start=start, finish=finish, gcr=gcr, route_type=route_type, time=time,
                    lats_per_step=lats_per_step, lons_per_step=lons_per_step, course_per_step=course_per_step,
                    dists_per_step=dists_per_step, starttime_per_step=start_time_per_step,
-                   ship_params_per_step=ship_params_per_step)
+                   ship_state_per_step=ShipState(ship_data, meta={'fuel_type': fuel_type}),
+                   environment_per_step=EnvironmentAlongRoute(env_data))
 
     def get_dist_from_coords(self, lats, lons):
         """
@@ -433,13 +379,33 @@ class RouteParams:
                 markersize=10)
         return ax
 
+    def has_output(self, name):
+        """Return True if the ship state contains ``name``; otherwise warn (once per name) and return False."""
+        if name in self.ship_state_per_step:
+            return True
+        if name not in self._warned_missing_outputs:
+            self._warned_missing_outputs.add(name)
+            logger.warning(f"Route '{self.route_type}' has no output '{name}'. Skipping it.")
+        return False
+
     def get_power_type(self, power_type, norm=1.):
+        """
+        Return power or fuel consumption per step together with a label and unit for plotting.
+
+        :return: dictionary with ``value``, ``label`` and ``unit``; None if the route has no power output (for
+            ``'power'`` and ``'relative_power'``) or no fuel rate (for ``'fuel'``)
+        :rtype: dict or None
+        """
+        if power_type in ('power', 'relative_power') and not self.has_output('power'):
+            return None
+        if power_type == 'fuel' and not self.has_output('fuel_rate'):
+            return None
         if power_type == 'power':
-            power = self.ship_params_per_step.get_power() / norm * 1. / 1000
+            power = self.ship_state_per_step['power'] / norm * 1. / 1000
             return {"value": power, "label": 'power consumption (kW)', "unit": u.Watt}
         if power_type == 'relative_power':
             norm = norm * u.Watt
-            power = self.ship_params_per_step.get_power() / norm * 100
+            power = self.ship_state_per_step['power'] / norm * 100
             return {"value": power, "label": 'power consumption (%)', "unit": u.Watt}
         if power_type == 'fuel':
             power = self.get_fuel_per_dist()
@@ -465,6 +431,8 @@ class RouteParams:
         :type norm: float
         """
         power = self.get_power_type(power_type, norm)
+        if power is None:
+            return
         dist = self.dists_per_step
 
         hist_values = graphics.get_hist_values_from_widths(dist, power["value"], power_type)
@@ -526,10 +494,9 @@ class RouteParams:
         :type ax4: matplotlib.axes.Axes
         """
         power = self.get_power_type(power_type)
+        if power is None:
+            return
         dist = self.dists_per_step
-        r_wind = self.ship_params_per_step.r_wind
-        r_wave = self.ship_params_per_step.r_waves
-        r_calm = self.ship_params_per_step.r_calm
 
         hist_values = graphics.get_hist_values_from_widths(dist, power["value"], power_type)
 
@@ -553,24 +520,16 @@ class RouteParams:
                 fill=False, color=color, edgecolor=color, label=label
             )
             ax1.set_ylim(0, 0.05)
-        ax2.bar(
-            hist_values["bin_centres"].to(u.km).value,
-            r_wind.value,
-            hist_values["bin_widths"].to(u.km).value,
-            fill=False, color=color, edgecolor=color, label=label, linewidth=2)
-        ax2.set_ylabel("r_wind (N)")
-        ax3.bar(
-            hist_values["bin_centres"].to(u.km).value,
-            r_wave.value,
-            hist_values["bin_widths"].to(u.km).value,
-            fill=False, color=color, edgecolor=color, label=label, linewidth=2)
-        ax3.set_ylabel("r_wave (N)")
-        ax4.bar(
-            hist_values["bin_centres"].to(u.km).value,
-            r_calm.value,
-            hist_values["bin_widths"].to(u.km).value,
-            fill=False, color=color, edgecolor=color, label=label, linewidth=2)
-        ax4.set_ylabel("r_calm (N)")
+        for ax, name, ylabel in ((ax2, 'r_wind', 'r_wind (N)'), (ax3, 'r_waves', 'r_wave (N)'),
+                                 (ax4, 'r_calm', 'r_calm (N)')):
+            if not self.has_output(name):
+                continue
+            ax.bar(
+                hist_values["bin_centres"].to(u.km).value,
+                self.ship_state_per_step[name].to(u.N).value,
+                hist_values["bin_widths"].to(u.km).value,
+                fill=False, color=color, edgecolor=color, label=label, linewidth=2)
+            ax.set_ylabel(ylabel)
         plt.xlabel('travel distance (km)')
         plt.xticks()
 
@@ -585,7 +544,7 @@ class RouteParams:
         :param ax: axes to plot on
         :type ax: matplotlib.axes.Axes
         """
-        speed = self.ship_params_per_step.get_speed()
+        speed = self.get_speed_per_step()
         dist = self.dists_per_step
 
         hist_values = graphics.get_hist_values_from_widths(dist, speed, "speed")
@@ -623,6 +582,8 @@ class RouteParams:
         :type power_type: str
         """
         power = self.get_power_type(power_type)
+        if power is None:
+            return
         dist = self.dists_per_step
 
         hist_values = graphics.get_hist_values_from_widths(dist, power["value"], power_type)
@@ -669,10 +630,12 @@ class RouteParams:
         :type power_type: str
         """
         power_nom = self.get_power_type(power_type)
+        power_denom = denominator.get_power_type(power_type)
+        if power_nom is None or power_denom is None:
+            return
         dist_nom = self.dists_per_step
         hist_values_nom = graphics.get_hist_values_from_widths(dist_nom, power_nom["value"], power_type)
 
-        power_denom = denominator.get_power_type(power_type)
         dist_denom = denominator.dists_per_step
         hist_values_denom = graphics.get_hist_values_from_widths(dist_denom, power_denom["value"], power_type)
 
@@ -714,6 +677,8 @@ class RouteParams:
         :type power_type: str
         """
         power = self.get_power_type(power_type)
+        if power is None:
+            return
         if coordstring == 'lat':
             coord = self.lats_per_step[:-1]
             label = 'latitude (°W)'
@@ -738,10 +703,12 @@ class RouteParams:
         The fuel rate of each step is multiplied with the time between the start of the step and the start of the
         following step.
 
-        :return: fuel consumed per step in kg, length ``count``
-        :rtype: astropy.units.Quantity
+        :return: fuel consumed per step in kg, length ``count``; None if the route has no fuel rate
+        :rtype: astropy.units.Quantity or None
         """
-        fuel_per_second = self.ship_params_per_step.fuel_rate
+        if not self.has_output('fuel_rate'):
+            return None
+        fuel_per_second = self.ship_state_per_step['fuel_rate']
         delta_time = np.full(self.count, timedelta(seconds=0))
         fuel = np.array([]) * u.kg
 
@@ -752,8 +719,27 @@ class RouteParams:
 
         return fuel
 
-    def set_ship_params(self, ship_params):
-        self.ship_params_per_step = ship_params
+    def get_speed_per_step(self):
+        """
+        Return the speed of every routing step.
+
+        The speed is an optional output of the consumption model. If the ship state does not contain it, it is
+        derived from the distance and the time between consecutive waypoints.
+
+        :return: speed per step, length ``count + 1``
+        :rtype: astropy.units.Quantity
+        """
+        speed = self.ship_state_per_step.get('speed')
+        if speed is not None:
+            return speed
+        dists = self.get_dist_from_coords(self.lats_per_step, self.lons_per_step)[:-1]
+        times = np.array(self.starttime_per_step, dtype='datetime64[ns]')
+        delta_times = np.diff(times) / np.timedelta64(1, 's') * u.second
+        return (dists / delta_times).to(u.meter / u.second)
+
+    def set_ship_state(self, ship_state, environment=None):
+        self.ship_state_per_step = ship_state
+        self.environment_per_step = environment if environment is not None else EnvironmentAlongRoute()
 
     @staticmethod
     def get_per_waypoint_coords(
@@ -839,13 +825,15 @@ class RouteParams:
         Calculate the total fuel consumed on the route.
 
         :return: sum of the fuel consumed in every step (fuel rate times time between the start times of the steps)
-            in kg
-        :rtype: astropy.units.Quantity
+            in kg; None if the route has no fuel rate
+        :rtype: astropy.units.Quantity or None
         """
+        if not self.has_output('fuel_rate'):
+            return None
         full_fuel = 0 * u.kg
         for ipoint in range(0, self.count):
             time_passed = (self.starttime_per_step[ipoint + 1] - self.starttime_per_step[ipoint]).total_seconds()
-            fuel_per_step = self.ship_params_per_step.fuel_rate[ipoint] * time_passed * u.second
+            fuel_per_step = self.ship_state_per_step['fuel_rate'][ipoint] * time_passed * u.second
             full_fuel = full_fuel + fuel_per_step
 
         return full_fuel
@@ -854,13 +842,16 @@ class RouteParams:
         """
         Calculate the mean engine power over the routing steps (not weighted by time or distance).
 
-        :return: mean power in the unit of the ship parameters; ``0 kW h`` if the route has no steps
-        :rtype: astropy.units.Quantity
+        :return: mean power in the unit of the ship state; ``0 kW h`` if the route has no steps; None if the
+            route has no power output
+        :rtype: astropy.units.Quantity or None
         """
+        if not self.has_output('power'):
+            return None
         power_sum = 0
         count = 0
         for ipoint in range(0, self.count):
-            power_per_step = self.ship_params_per_step.power[ipoint]
+            power_per_step = self.ship_state_per_step['power'][ipoint]
             power_sum = power_sum + power_per_step
             count += 1
         if count > 0:

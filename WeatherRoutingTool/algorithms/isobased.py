@@ -11,7 +11,8 @@ from WeatherRoutingTool.algorithms.routingalg import RoutingAlg
 from WeatherRoutingTool.constraints.constraints import *
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
+from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.utils.errors import WRTErrorCodes, IsobasedPruningError, WRTConfigError, \
     IsobasedInternalError, IsobasedOutOfRoutesError, IsobasedDestinationNotReachedError
 from WeatherRoutingTool.weather import WeatherCond
@@ -382,8 +383,11 @@ class IsoBased(RoutingAlg):
     :type course_per_step: (M,N) np.ndarray N=courses+1, M=steps (M decreasing)
     :param dist_per_step:  geodesic distance travelled per routing step and test route
     :type dist_per_step: (M,N) np.ndarray N=courses+1, M=steps (M decreasing)
-    :param shipparams_per_step: ship parameters (fuel rate, power consumption ...) per routing step and test route
-    :type shipparams_per_step: ShipParams
+    :param shipparams_per_step: ship state (fuel rate, power consumption ...) per routing step
+        and test route
+    :type shipparams_per_step: ShipState
+    :param environment_per_step: environmental values per routing step and test route
+    :type environment_per_step: EnvironmentAlongRoute
     :param starttime_per_step: start time for every routing step
     :type starttime_per_step: (M,N) np.ndarray (datetime object) N=courses+1, M=steps (M decreasing)
     :param absolutefuel_per_step: absolute fuel consumed for every route at certain routing step
@@ -450,7 +454,8 @@ class IsoBased(RoutingAlg):
     starttime_per_step: np.ndarray  # start time: datetime object
     absolutefuel_per_step: np.ndarray  # absolute fuel
 
-    shipparams_per_step: ShipParams  # ship parameters (fuel rate, power consumption ...)
+    shipparams_per_step: ShipState  # ship state (fuel rate, power consumption ...)
+    environment_per_step: EnvironmentAlongRoute  # environmental values
 
     # (N) arrays to store routing history for full routes: N=courses
     full_dist_traveled: np.ndarray  # full geodesic distance since start
@@ -484,7 +489,9 @@ class IsoBased(RoutingAlg):
         self.lons_per_step = np.array([[self.start[1]]])
         self.course_per_step = np.array([[0]]) * u.degree
         self.dist_per_step = np.array([[0]]) * u.meter
-        self.shipparams_per_step = ShipParams.set_default_array()
+        # filled with the first routing step, see update_shipparams
+        self.shipparams_per_step = ShipState()
+        self.environment_per_step = EnvironmentAlongRoute()
         self.starttime_per_step = np.array([[self.departure_time]])
         self.absolutefuel_per_step = np.array([[0]]) * u.kg
 
@@ -539,7 +546,9 @@ class IsoBased(RoutingAlg):
         logger.info(form.get_log_step('starttime_per_step = ' + str(self.starttime_per_step)))
         logger.info(form.get_log_step('absolut_fuel_per_step = ' + str(self.absolutefuel_per_step)))
 
-        self.shipparams_per_step.print()
+        for table in (self.shipparams_per_step, self.environment_per_step):
+            for name, values in table.items():
+                logger.info(form.get_log_step(f'{name} = {values}'))
 
         logger.info('per-course variables')
         logger.info(form.get_log_step('time =' + str(self.time)))
@@ -555,7 +564,8 @@ class IsoBased(RoutingAlg):
         logger.info(form.get_log_step('dist_per_step = ' + str(self.dist_per_step.shape)))
         logger.info(form.get_log_step('absolute_fuel_per_step = ' + str(self.absolutefuel_per_step.shape)))
 
-        self.shipparams_per_step.print_shape()
+        logger.info(form.get_log_step('shipparams_per_step = ' + str(self.shipparams_per_step.shape)))
+        logger.info(form.get_log_step('environment_per_step = ' + str(self.environment_per_step.shape)))
 
         logger.info('per-course variables:')
         logger.info(form.get_log_step('time =' + str(self.time.shape)))
@@ -593,7 +603,7 @@ class IsoBased(RoutingAlg):
         self.starttime_per_step = np.repeat(self.starttime_per_step, self.course_segments + 1, axis=1)
         self.absolutefuel_per_step = np.repeat(self.absolutefuel_per_step, self.course_segments + 1, axis=1)
 
-        self.shipparams_per_step.define_courses(self.course_segments)
+        self.map_step_tables(lambda a: np.repeat(a, self.course_segments + 1, axis=1))
 
         self.full_time_traveled = np.repeat(self.full_time_traveled, self.course_segments + 1, axis=0)
         self.full_dist_traveled = np.repeat(self.full_dist_traveled, self.course_segments + 1, axis=0)
@@ -672,10 +682,10 @@ class IsoBased(RoutingAlg):
             logger.info('Step ' + str(self.count))
 
             self.define_courses_per_step()
-            bs, ship_params = self.estimate_fuel_consumption(boat)
+            bs, ship_params, env = self.estimate_fuel_consumption(boat)
             self.move_boat(bs, ship_params)
             self.check_constraints(constraints_list)
-            self.update(ship_params)
+            self.update(ship_params, env)
 
             # Distinguish situations where the ship reached the final destination and where it reached a waypoint
             if self.status.state == "some_reached_destination":
@@ -709,8 +719,8 @@ class IsoBased(RoutingAlg):
 
         :param bs: boat speed
         :type bs: float
-        :param ship_params: ship parameters (fuel consumption, ...)
-        :type ship_params: ShipParams
+        :param ship_params: results of the consumption model (fuel consumption, ...)
+        :type ship_params: ShipState
         """
 
         debug = False
@@ -732,14 +742,14 @@ class IsoBased(RoutingAlg):
 
         :param boat: boat object for fuel estimation
         :type boat: Boat
-        :return: boat speed, calculated ship parameters
-        :rtype: float, ShipParams
+        :return: boat speed, results of the consumption model, environmental values
+        :rtype: tuple[astropy.units.Quantity, ShipState, EnvironmentAlongRoute]
         """
         bs = self.get_boat_speed()
         bs_array = np.repeat(bs, (self.routing_step.get_courses().shape[0]), axis=0)
 
         # TODO: check whether changes on IntegrateGeneticAlgorithm should be applied here
-        ship_params = boat.get_ship_parameters(
+        ship_params, env = boat.get_ship_parameters(
             courses=self.routing_step.get_courses(),
             lats=self.routing_step.get_start_point('lat'),
             lons=self.routing_step.get_start_point('lon'),
@@ -747,7 +757,7 @@ class IsoBased(RoutingAlg):
             speed=bs_array,
             unique_coords=True
         )
-        return bs_array, ship_params
+        return bs_array, ship_params, env
 
     def check_constraints(self, constraint_list):
         """
@@ -775,18 +785,20 @@ class IsoBased(RoutingAlg):
             form.print_step('is_constrained after checking' + str(is_constrained), 1)
         self.routing_step.update_constraints(is_constrained)
 
-    def update(self, ship_params):
+    def update(self, ship_params, env):
         """
         Update all variables that store the routing history for the new position considering the constraints.
 
-        :param ship_params: ship parameters
-        :type ship_params: ShipParams
+        :param ship_params: results of the consumption model
+        :type ship_params: ShipState
+        :param env: environmental values
+        :type env: EnvironmentAlongRoute
         """
 
         self.update_position()
         self.update_time()
-        self.update_fuel(ship_params.get_fuel_rate())
-        self.update_shipparams(ship_params)
+        self.update_fuel()
+        self.update_shipparams(ship_params, env)
 
     def depart_from_waypoint(self, constraints_list):
         """
@@ -948,7 +960,7 @@ class IsoBased(RoutingAlg):
         for idxs in route_df:
             self.current_number_of_routes = self.current_number_of_routes + 1
             route_object = self.make_route_object(idxs)
-            self.check_status(route_object.ship_params_per_step.get_status(), str(self.current_number_of_routes))
+            self.check_status(route_object.ship_state_per_step.get('status'), str(self.current_number_of_routes))
             self.route_list.append(route_object)
             if self.path_to_route_folder is not None:
                 route_object.write_to_geojson(str(self.path_to_route_folder) + '/' +
@@ -970,7 +982,8 @@ class IsoBased(RoutingAlg):
             lons_per_step = self.lons_per_step[:, idxs]
             course_per_step = self.course_per_step[:, idxs]
             dist_per_step = self.dist_per_step[:, idxs]
-            shipparams_per_step = self.shipparams_per_step.get_reduced_2D_object(idxs=idxs)
+            shipparams_per_step = self.flip_step_table(self.shipparams_per_step.select(idxs))
+            environment_per_step = self.flip_step_table(self.environment_per_step.select(idxs))
 
             starttime_per_step = self.starttime_per_step[:, idxs]
             time = self.time[idxs]
@@ -980,8 +993,6 @@ class IsoBased(RoutingAlg):
             course_per_step = np.flip(course_per_step, 0)
             dist_per_step = np.flip(dist_per_step, 0)
             starttime_per_step = np.flip(starttime_per_step, 0)
-
-            shipparams_per_step.flip()
 
         except IndexError:
             raise IsobasedInternalError('Pruned indices running out of bounds.')
@@ -994,7 +1005,8 @@ class IsoBased(RoutingAlg):
                             course_per_step=course_per_step,
                             dists_per_step=dist_per_step,
                             starttime_per_step=starttime_per_step,
-                            ship_params_per_step=shipparams_per_step
+                            ship_state_per_step=shipparams_per_step,
+                            environment_per_step=environment_per_step
                             )
         self.prune_groups = 'branch'
         return route
@@ -1048,7 +1060,7 @@ class IsoBased(RoutingAlg):
             self.course_per_step = self.course_per_step[:, idxs]
             self.dist_per_step = self.dist_per_step[:, idxs]
             self.absolutefuel_per_step = self.absolutefuel_per_step[:, idxs]
-            self.shipparams_per_step.select(idxs)
+            self.map_step_tables(lambda a: a[:, idxs])
 
             self.starttime_per_step = self.starttime_per_step[:, idxs]
 
@@ -1073,10 +1085,7 @@ class IsoBased(RoutingAlg):
             self.dist_per_step = self.dist_per_step[1:last_idx, :]
             self.starttime_per_step = self.starttime_per_step[1:last_idx, :]
             self.absolutefuel_per_step = self.absolutefuel_per_step[1:last_idx, :]
-            self.shipparams_per_step.get_reduced_2D_object(row_start=1,
-                                                           row_end=last_idx,
-                                                           col_start=0, col_end=col,
-                                                           idxs=None)
+            self.map_step_tables(lambda a: a[1:last_idx, 0:col])
             col_len = len(self.lats_per_step[0])
             self.full_dist_traveled = np.full(col_len, -99)
             self.full_time_traveled = np.full(col_len, -99)
@@ -1097,7 +1106,7 @@ class IsoBased(RoutingAlg):
         df_current_last_step = pd.DataFrame()
         df_current_last_step['st_lat'] = self.lats_per_step[1, :]
         df_current_last_step['st_lon'] = self.lons_per_step[1, :]
-        df_current_last_step['fuel'] = self.shipparams_per_step.get_fuel_rate()[0, :].value
+        df_current_last_step['fuel'] = self.shipparams_per_step['fuel_rate'][0, :].value
 
         len_df = df_current_last_step.shape[0]
 
@@ -1132,62 +1141,38 @@ class IsoBased(RoutingAlg):
             if self.figure_path is not None:
                 self.plot_routes(idx)
 
-    def update_shipparams(self, ship_params_single_step):
-        """Update ShipParams object. """
-        new_rpm = np.vstack((ship_params_single_step.get_rpm(), self.shipparams_per_step.get_rpm()))
-        new_power = np.vstack((ship_params_single_step.get_power(), self.shipparams_per_step.get_power()))
-        new_speed = np.vstack((ship_params_single_step.get_speed(), self.shipparams_per_step.get_speed()))
-        new_rwind = np.vstack((ship_params_single_step.get_rwind(), self.shipparams_per_step.get_rwind()))
-        new_rcalm = np.vstack((ship_params_single_step.get_rcalm(), self.shipparams_per_step.get_rcalm()))
-        new_rwaves = np.vstack((ship_params_single_step.get_rwaves(), self.shipparams_per_step.get_rwaves()))
-        new_rshallow = np.vstack((ship_params_single_step.get_rshallow(), self.shipparams_per_step.get_rshallow()))
-        new_rroughness = np.vstack(
-            (ship_params_single_step.get_rroughness(), self.shipparams_per_step.get_rroughness()))
-        new_wave_height = np.vstack((ship_params_single_step.get_wave_height(),
-                                     self.shipparams_per_step.get_wave_height()))
-        new_wave_direction = np.vstack((ship_params_single_step.get_wave_direction(),
-                                        self.shipparams_per_step.get_wave_direction()))
-        new_wave_period = np.vstack((ship_params_single_step.get_wave_period(),
-                                     self.shipparams_per_step.get_wave_period()))
-        new_u_currents = np.vstack((ship_params_single_step.get_u_currents(),
-                                    self.shipparams_per_step.get_u_currents()))
-        new_v_currents = np.vstack((ship_params_single_step.get_v_currents(),
-                                    self.shipparams_per_step.get_v_currents()))
-        new_u_wind_speed = np.vstack((ship_params_single_step.get_u_wind_speed(),
-                                      self.shipparams_per_step.get_u_wind_speed()))
-        new_v_wind_speed = np.vstack((ship_params_single_step.get_v_wind_speed(),
-                                      self.shipparams_per_step.get_v_wind_speed()))
-        new_pressure = np.vstack((ship_params_single_step.get_pressure(), self.shipparams_per_step.get_pressure()))
-        new_air_temperature = np.vstack((ship_params_single_step.get_air_temperature(),
-                                         self.shipparams_per_step.get_air_temperature()))
-        new_salinity = np.vstack((ship_params_single_step.get_salinity(),
-                                  self.shipparams_per_step.get_salinity()))
-        new_water_temperature = np.vstack((ship_params_single_step.get_water_temperature(),
-                                           self.shipparams_per_step.get_water_temperature()))
-        new_status = np.vstack((ship_params_single_step.get_status(), self.shipparams_per_step.get_status()))
-        new_message = np.vstack((ship_params_single_step.get_message(), self.shipparams_per_step.get_message()))
+    def map_step_tables(self, fn):
+        """Apply ``fn`` to all arrays of the ship states and environmental values per routing step."""
+        self.shipparams_per_step = self.shipparams_per_step.map(fn)
+        self.environment_per_step = self.environment_per_step.map(fn)
 
-        self.shipparams_per_step.set_rpm(new_rpm)
-        self.shipparams_per_step.set_power(new_power)
-        self.shipparams_per_step.set_speed(new_speed)
-        self.shipparams_per_step.set_rwind(new_rwind)
-        self.shipparams_per_step.set_rcalm(new_rcalm)
-        self.shipparams_per_step.set_rwaves(new_rwaves)
-        self.shipparams_per_step.set_rshallow(new_rshallow)
-        self.shipparams_per_step.set_rroughness(new_rroughness)
-        self.shipparams_per_step.set_wave_height(new_wave_height)
-        self.shipparams_per_step.set_wave_direction(new_wave_direction)
-        self.shipparams_per_step.set_wave_period(new_wave_period)
-        self.shipparams_per_step.set_u_currents(new_u_currents)
-        self.shipparams_per_step.set_v_currents(new_v_currents)
-        self.shipparams_per_step.set_u_wind_speed(new_u_wind_speed)
-        self.shipparams_per_step.set_v_wind_speed(new_v_wind_speed)
-        self.shipparams_per_step.set_pressure(new_pressure)
-        self.shipparams_per_step.set_air_temperature(new_air_temperature)
-        self.shipparams_per_step.set_salinity(new_salinity)
-        self.shipparams_per_step.set_water_temperature(new_water_temperature)
-        self.shipparams_per_step.set_status(new_status)
-        self.shipparams_per_step.set_message(new_message)
+    @staticmethod
+    def flip_step_table(table):
+        """
+        Convert a table of one route from the routing history (latest step first, initial missing values last) to
+        the order of the route (one value per route segment, first segment first).
+        """
+        return table.map(lambda a: np.flip(a[:-1], 0))
+
+    @staticmethod
+    def stack_step(new, history, history_shape):
+        """
+        Stack the values of a new routing step on top of the routing history.
+
+        The history is empty before the first routing step; it is then filled with missing values of shape
+        ``history_shape`` for the entries of ``new``.
+        """
+        if len(history) == 0 and len(new) > 0:
+            history = new.missing_like(history_shape)
+        return type(new).vstack(new, history)
+
+    def update_shipparams(self, ship_params_single_step, env_single_step):
+        """Stack the results of the consumption model and the environmental values of the new routing step on top
+        of the routing history."""
+        # the routing history is one row shorter than dist_per_step which already contains the new step
+        history_shape = (self.dist_per_step.shape[0] - 1,) + self.dist_per_step.shape[1:]
+        self.shipparams_per_step = self.stack_step(ship_params_single_step, self.shipparams_per_step, history_shape)
+        self.environment_per_step = self.stack_step(env_single_step, self.environment_per_step, history_shape)
 
     def check_course_def(self):
         """ Perform sanity checks for 'per_step' variables. """
@@ -1314,7 +1299,7 @@ class IsoBased(RoutingAlg):
             self.absolutefuel_per_step = self.absolutefuel_per_step[:, idxs]
             self.starttime_per_step = self.starttime_per_step[:, idxs]
 
-            self.shipparams_per_step.select(idxs)
+            self.map_step_tables(lambda a: a[:, idxs])
 
             self.full_dist_traveled = self.full_dist_traveled[idxs]
             self.full_time_traveled = self.full_time_traveled[idxs]
@@ -1610,7 +1595,7 @@ class IsoBased(RoutingAlg):
                 self.routes_from_previous_step()
             self.final_pruning()
 
-        self.check_status(self.shipparams_per_step.get_status(), 'minimum')
+        self.check_status(self.shipparams_per_step.get('status'), 'minimum')
 
         super().terminate()
 
@@ -1619,7 +1604,8 @@ class IsoBased(RoutingAlg):
         self.course_per_step = np.flip(self.course_per_step, 0)
         self.dist_per_step = np.flip(self.dist_per_step, 0)
         self.starttime_per_step = np.flip(self.starttime_per_step, 0)
-        self.shipparams_per_step.flip()
+        self.shipparams_per_step = self.flip_step_table(self.shipparams_per_step)
+        self.environment_per_step = self.flip_step_table(self.environment_per_step)
 
         route = RouteParams(count=self.count, start=self.start, finish=self.finish, gcr=self.full_dist_traveled,
                             route_type='min_time_route',
@@ -1629,18 +1615,22 @@ class IsoBased(RoutingAlg):
                             course_per_step=self.course_per_step[:],
                             dists_per_step=self.dist_per_step[:],
                             starttime_per_step=self.starttime_per_step[:],
-                            ship_params_per_step=self.shipparams_per_step
+                            ship_state_per_step=self.shipparams_per_step,
+                            environment_per_step=self.environment_per_step
                             )
 
         return route
 
     def check_status(self, shipparams_per_step_status, route_name):
-        success_array = []
-        success_array = np.where(shipparams_per_step_status == 1)  # Status 1=OK
-        if success_array == 0:
-            logger.info('0% of status values of the route segments are successful for Route ' + route_name + '!')
+        """Log the percentage of route segments with status 1 (OK); skipped if the consumption model provides no
+        status. Missing status values are ignored."""
+        if shipparams_per_step_status is None:
             return
-        success_percentage = (len(success_array[0]) / (len(shipparams_per_step_status) - 1)) * 100
+        status = np.asarray(shipparams_per_step_status, dtype=float)
+        status = status[np.isfinite(status)]
+        if status.size == 0:
+            return
+        success_percentage = np.count_nonzero(status == 1) / status.size * 100
         logger.info("{:.2f}".format(success_percentage) + '% of status values '
                                                           'of the route segments are successful for Route '
                     + route_name + '!')
@@ -1756,8 +1746,7 @@ class IsoBased(RoutingAlg):
         if debug:
             print('full_dist_traveled:', self.full_dist_traveled)
 
-    def update_fuel(self, fuel_rate):
-        self.shipparams_per_step.set_fuel_rate(np.vstack((fuel_rate, self.shipparams_per_step.get_fuel_rate())))
+    def update_fuel(self):
         self.absolutefuel_per_step = np.vstack((self.routing_step.delta_fuel, self.absolutefuel_per_step))
 
     def get_delta_variables_netCDF_last_step(self, boat, wind, bs):
@@ -1863,7 +1852,7 @@ class IsoBased(RoutingAlg):
         self.starttime_per_step = np.expand_dims(self.starttime_per_step, axis=1)
         self.absolutefuel_per_step = np.expand_dims(self.absolutefuel_per_step, axis=1)
 
-        self.shipparams_per_step.expand_axis_for_intermediate()
+        self.map_step_tables(lambda a: np.expand_dims(a, axis=1))
 
     def final_pruning(self):
         pass
