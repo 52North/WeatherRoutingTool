@@ -84,7 +84,7 @@ class Config(BaseModel):
     DEPARTURE_TIME: datetime  # start time of travelling, format: 'yyyy-mm-ddThh:mmZ'
 
     # options for Dijkstra algorithm
-    DIJKSTRA_MASK_FILE: Path = None  # can be found with "find ~ -type f -name globe_combined_mask_compressed.npz"
+    DIJKSTRA_MASK_FILE: Optional[Path] = Field(default=None, validate_default=True)
     # or downloaded via https://github.com/toddkarin/global-land-mask/blob/master/global_land_mask/globe_combined_mask_compressed.npz  # noqa: E501
     DIJKSTRA_NOF_NEIGHBORS: int = 1  # number of neighbors to use when creating a graph from the grid
     DIJKSTRA_STEP: int = 1  # step used to save final route to prevent very dense waypoints
@@ -106,7 +106,7 @@ class Config(BaseModel):
     GENETIC_POPULATION_SIZE: int = 20  # population size for genetic algorithm
     GENETIC_POPULATION_TYPE: Literal[
         'grid_based', 'from_geojson', 'isofuel', 'gcrslider'] = 'grid_based'  # type for initial population  # noqa: E501
-    GENETIC_POPULATION_PATH: Optional[Path] = None  # path to initial population
+    GENETIC_POPULATION_PATH: Optional[Path] = Field(default=None, validate_default=True)
     GENETIC_REPAIR_TYPE: List[Literal[
         'waypoints_infill', 'constraint_violation', 'no_repair'
     ]] = ["waypoints_infill", "constraint_violation"]
@@ -147,10 +147,10 @@ class Config(BaseModel):
     TIME_FORECAST: float = 90  # forecast hours weather
 
     # Filepaths
-    COURSES_FILE: Path = None  # needs to be declared after BOAT_TYPE
+    COURSES_FILE: Optional[Path] = Field(default=None, validate_default=True)  # needs to be declared after BOAT_TYPE
     # path to file that acts as intermediate storage for courses per routing step
-    DEPTH_DATA: Path = None  # path to depth data
-    WEATHER_DATA: Path = None  # path to weather data
+    DEPTH_DATA: Optional[Path] = None  # path to depth data
+    WEATHER_DATA: Optional[Path] = None  # path to weather data
     ROUTE_PATH: Path  # path to the folder where the json file with the route will be written
     CONFIG_PATH: Path = None  # path to config file
 
@@ -237,20 +237,25 @@ class Config(BaseModel):
         if info.field_name == 'COURSES_FILE':
             if info.data.get('BOAT_TYPE') != 'CBT':
                 return v
-            else:
-                # The file will be created on-the-fly, thus we only check if the parent folder exists
-                tmp_path = v.parent
+            if v is None:
+                raise ValueError("'COURSES_FILE' must be provided when 'BOAT_TYPE' is 'CBT'.")
+            # The file will be created on-the-fly, thus we only check if the parent folder exists
+            tmp_path = v.parent
         elif info.field_name == 'DIJKSTRA_MASK_FILE':
             if info.data.get('ALGORITHM_TYPE') != 'dijkstra':
                 return v
-            else:
-                tmp_path = v
+            if v is None:
+                raise ValueError("'DIJKSTRA_MASK_FILE' must be provided when 'ALGORITHM_TYPE' is 'dijkstra'.")
+            tmp_path = v
         elif info.field_name == 'GENETIC_POPULATION_PATH':
             if (info.data.get('ALGORITHM_TYPE') != 'genetic' or
                     info.data.get('GENETIC_POPULATION_TYPE') != 'from_geojson'):
                 return v
-            else:
-                tmp_path = v
+            if v is None:
+                raise ValueError(
+                    "'GENETIC_POPULATION_PATH' must be provided when 'GENETIC_POPULATION_TYPE' is 'from_geojson'."
+                )
+            tmp_path = v
         else:
             tmp_path = v
         if not tmp_path.exists():
@@ -450,6 +455,8 @@ class Config(BaseModel):
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_WEATHER = 'skip'
             return self
+        if self.WEATHER_DATA is None:
+            raise ValueError("'WEATHER_DATA' must be provided for the selected algorithm.")
         if self.WEATHER_DATA.exists():
             try:
                 ds = xr.open_dataset(self.WEATHER_DATA)
@@ -502,6 +509,8 @@ class Config(BaseModel):
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_DEPTH = 'skip'
             return self
+        if self.DEPTH_DATA is None:
+            raise ValueError("'DEPTH_DATA' must be provided for the selected algorithm.")
         if self.DEPTH_DATA.exists():
             try:
                 ds = xr.open_dataset(self.DEPTH_DATA)

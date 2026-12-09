@@ -278,3 +278,76 @@ def test_travel_time_feasibility_failure(config_dir):
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
 
     assert_config_error(excinfo, "cannot be travelled within the configured time window")
+
+
+def test_missing_weather_data_raises_config_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
+    config_data.pop("WEATHER_DATA", None)
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'WEATHER_DATA' must be provided")
+
+
+def test_missing_depth_data_raises_config_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
+    config_data.pop("DEPTH_DATA", None)
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'DEPTH_DATA' must be provided")
+
+
+def test_missing_dijkstra_mask_file_raises_config_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
+    config_data["ALGORITHM_TYPE"] = "dijkstra"
+    config_data.pop("DIJKSTRA_MASK_FILE", None)
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'DIJKSTRA_MASK_FILE' must be provided")
+
+
+def test_missing_courses_file_for_cbt_raises_config_error(config_dir):
+    config_data, _ = load_example_config(config_dir)
+    config_data["BOAT_TYPE"] = "CBT"
+    config_data.pop("COURSES_FILE", None)
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'COURSES_FILE' must be provided")
+
+
+@pytest.mark.parametrize("pop_path", [None, "OMIT"])
+def test_missing_genetic_population_path_for_from_geojson_raises_config_error(config_dir, pop_path):
+    config_data, _ = load_example_config(config_dir)
+    config_data["ALGORITHM_TYPE"] = "genetic"
+    config_data["GENETIC_POPULATION_TYPE"] = "from_geojson"
+    config_data["ARRIVAL_TIME"] = "2025-12-07T00:00Z"
+    if pop_path == "OMIT":
+        config_data.pop("GENETIC_POPULATION_PATH", None)
+    else:
+        config_data["GENETIC_POPULATION_PATH"] = pop_path
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'GENETIC_POPULATION_PATH' must be provided")
+
+
+def test_dijkstra_allows_omitted_weather_and_depth_data(config_dir, tmp_path):
+    config_data, _ = load_example_config(config_dir)
+    mask_file = tmp_path / "mask.npz"
+    mask_file.touch()
+    config_data["ALGORITHM_TYPE"] = "dijkstra"
+    config_data["DIJKSTRA_MASK_FILE"] = str(mask_file)
+    config_data.pop("WEATHER_DATA", None)
+    config_data.pop("DEPTH_DATA", None)
+
+    config = Config.assign_config(init_mode="from_dict", config_dict=config_data)
+    assert config._DATA_MODE_WEATHER == "skip"
+    assert config._DATA_MODE_DEPTH == "skip"
