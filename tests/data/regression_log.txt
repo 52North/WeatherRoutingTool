@@ -1,8 +1,8 @@
  - WRT.weather : INFO     Initialising weather
- - WRT.weather : INFO         Reading weather data from file:  tests/data/tests_weather_data.nc
- - WRT.weather : INFO             time resolution: 3:00:00 hours
+ - WRT.weather : INFO         Reading weather data from file: tests/data/tests_weather_data.nc
  - WRT.weather : INFO             forecast from 2025-04-01 09:00:00 to 2025-04-05 06:00:00
  - WRT.weather : INFO             nof time steps 31
+ - WRT.weather : INFO             time resolution: 3:00:00 hours
  - WRT         : INFO     Initialising ship
  - WRT         : INFO     Use direct power method for modeling fuel consumption.
  - WRT.ship    : INFO         The boat speed provided is assumed to be the speed that corresponds to 75% SMCR power.
@@ -24,10 +24,10 @@
  - WRT.Config  : INFO     arrival time: None
  - WRT.Config  : INFO     speed: 600.0
  - WRT.weather : INFO     Initialising weather
- - WRT.weather : INFO         Reading weather data from file:  tests/data/tests_weather_data.nc
- - WRT.weather : INFO             time resolution: 3:00:00 hours
+ - WRT.weather : INFO         Reading weather data from file: tests/data/tests_weather_data.nc
  - WRT.weather : INFO             forecast from 2025-04-01 09:00:00 to 2025-04-05 06:00:00
  - WRT.weather : INFO             nof time steps 31
+ - WRT.weather : INFO             time resolution: 3:00:00 hours
  - WRT         : INFO     Initialising ship
  - WRT         : INFO     Use speedy isobased model for modeling fuel consumption.
  - WRT.ship    : INFO             boat fuel rate167.0 kg / s
@@ -41,10 +41,10 @@
  - WRT.Config  : INFO     arrival time: None
  - WRT.Config  : INFO     speed: 600.0
  - WRT.weather : INFO     Initialising weather
- - WRT.weather : INFO         Reading weather data from file:  tests/data/tests_weather_data.nc
- - WRT.weather : INFO             time resolution: 3:00:00 hours
+ - WRT.weather : INFO         Reading weather data from file: tests/data/tests_weather_data.nc
  - WRT.weather : INFO             forecast from 2025-04-01 09:00:00 to 2025-04-05 06:00:00
  - WRT.weather : INFO             nof time steps 31
+ - WRT.weather : INFO             time resolution: 3:00:00 hours
  - WRT         : INFO     Initialising ship
  - WRT         : INFO     Use speedy isobased model for modeling fuel consumption.
  - WRT.ship    : INFO             boat fuel rate167.0 kg / s

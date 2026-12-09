@@ -96,7 +96,6 @@ class WeatherCommunicator:
         if value < 3:
             raise WRTAPIError('Resolution below 3h not possible')
         self._time_res = timedelta(hours=value)
-        logger.info(form.get_log_step('time resolution: ' + str(self._time_res) + ' hours', 1))
 
     @property
     def time_start(self):
@@ -119,6 +118,7 @@ class WeatherCommunicator:
     def print_init(self):
         logger.info(form.get_log_step('forecast from ' + str(self.time_start) + ' to ' + str(self.time_end), 1))
         logger.info(form.get_log_step('nof time steps ' + str(self.time_steps), 1))
+        logger.info(form.get_log_step('time resolution: ' + str(self._time_res) + ' hours', 1))
         form.print_line()
 
     # ------------------------------------------------------------------------------------------------------------

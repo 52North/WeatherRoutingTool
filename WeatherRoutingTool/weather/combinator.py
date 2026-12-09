@@ -122,8 +122,6 @@ class WeatherCombinator:
         """
         Build the provider definitions of a request.
 
-        Returns copies so that ``PROVIDERS`` is not modified.
-
         :param providers: see ``combine``
         :type providers: dict or None
         :return: provider definitions keyed by provider name
