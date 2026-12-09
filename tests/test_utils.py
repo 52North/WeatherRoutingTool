@@ -187,3 +187,16 @@ def test_find_coord_index_out_of_range(start_coord, end_coord, not_in_array):
 
     error_message = 'Coordinate not in array: '
     assert error_message in str(excinfo.value)
+
+
+@pytest.mark.parametrize("time", [
+    pd.Series(pd.date_range("2025-01-01 00:00", periods=3, freq="h")),
+    pd.date_range("2025-01-01 00:00", periods=3, freq="h"),
+    pd.date_range("2025-01-01 00:00", periods=3, freq="h").values,
+    ["2025-01-01 00:00", "2025-01-01 01:00", "2025-01-01 02:00"],
+])
+def test_convert_pandatime_to_datetime(time):
+    result = unit.convert_pandatime_to_datetime(time)
+
+    assert result == [datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 1), datetime(2025, 1, 1, 2)]
+    assert all(type(t) is datetime for t in result)

@@ -81,9 +81,12 @@ def convert_npdt64_to_datetime(time):
 
 
 def convert_pandatime_to_datetime(time):
-    time_new = pd.to_datetime(time)
-    time_converted = time_new.dt.to_pydatetime().to_list()
-    return time_converted
+    """
+    Convert datetime-like values to a list of datetime.datetime objects.
+
+    Accepts a pandas Series, a DatetimeIndex, a numpy datetime64 array or a list of strings.
+    """
+    return pd.DatetimeIndex(pd.to_datetime(time)).to_pydatetime().tolist()
 
 
 def check_dataset_spacetime_consistency(ds1, ds2, coord, ds1_name, ds2_name):

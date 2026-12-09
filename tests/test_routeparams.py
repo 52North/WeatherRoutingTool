@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 
 from geovectorslib import geod
 import numpy as np
+import pandas as pd
+import pytest
 from astropy import units as u
 
 from WeatherRoutingTool.routeparams import RouteParams
@@ -159,3 +161,29 @@ def test_get_waypoint_coords_bsarray():
     assert np.all(dists_test == waypoint_dict['dist'].value)
     assert np.all(start_times_test == waypoint_dict['start_times'])
     assert np.all(travel_times_test == waypoint_dict['travel_times'].value)
+
+
+def test_from_gzip_file(tmp_path):
+    pytest.importorskip("pyarrow")
+
+    times = pd.date_range("2025-01-01 00:00", periods=3, freq="h")
+    data = pd.DataFrame({
+        "Latitude": [54.0, 54.1, 54.2],
+        "Longitude": [13.0, 13.1, 13.2],
+        "SOG": [10.0, 12.0, 14.0],
+        "ME_LOAD": [50.0, 60.0, 70.0],
+        "ME_FUEL_OIL_CONSUMPTION_CALCULATED": [100.0, 110.0, 120.0],
+        "FORE_DRAUGHT_LEVEL": [8.0, 8.0, 8.0],
+        "AFTER_DRAUGHT_LEVEL": [9.0, 9.0, 9.0],
+        "POSITION": ["a", "b", "c"],
+    }, index=times)
+    filename = tmp_path / "route.parquet"
+    data.to_parquet(filename)
+
+    lat, lon, time, sog, fore_draught, aft_draught, power, fuel_rate = RouteParams.from_gzip_file(str(filename))
+
+    assert time == [datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 1), datetime(2025, 1, 1, 2)]
+    assert np.allclose(lat, [54.0, 54.1, 54.2])
+    assert np.allclose(lon, [13.0, 13.1, 13.2])
+    assert sog.shape == (2,)
+    assert np.allclose(sog.to(u.Unit("knots")).value, [10.0, 12.0])
