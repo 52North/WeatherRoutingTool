@@ -113,12 +113,23 @@ def test_combine_datasets_uses_reference_grid():
 
 
 def test_combine_datasets_missing_reference(provider_datasets):
+    """
+    Test whether missing reference provider raises WRTAPIError
+    """
     del provider_datasets['cmems_wave']
     with pytest.raises(WRTAPIError):
         WeatherCombinator().combine_datasets(provider_datasets)
 
 
 def test_harmonise_converts_coordinates(provider_datasets):
+    """
+    Test whether GFS-style dataset is correctly harmonised to WRT standards.
+
+    Test whether:
+      - lat and lon -> latitude and longitude
+      - longitudes in range [-180°, 180°]
+      - decending latitudes -> ascending latitudes
+    """
     ds = WeatherCombinator._harmonise(provider_datasets['gfs'])
 
     assert 'latitude' in ds.coords and 'longitude' in ds.coords
@@ -127,6 +138,9 @@ def test_harmonise_converts_coordinates(provider_datasets):
 
 
 def test_harmonise_applies_scaling():
+    """
+    Test whether variable scaling is correctly applied to harmonised datasets.
+    """
     ds = make_dataset('VHM0', 100, np.array([50.0, 51.0]), np.array([0.0, 1.0]),
                       pd.date_range('2025-01-01', periods=2, freq='3h'))
     ds['VHM0'].attrs['scale_factor'] = 0.01
@@ -151,6 +165,10 @@ def test_resolve_providers_invalid(providers):
 
 
 def test_build_subset_applies_buffer_and_extra(monkeypatch):
+    """
+    Test wheather WeatherCombinator_build_subset correctly applies time buffers and fills the extra argument.
+
+    """
     # capture the arguments instead of building a real BoxSubset
     monkeypatch.setattr(combinator_module, 'BoxSubset', lambda **kwargs: kwargs)
     start, end = datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 12)
@@ -167,12 +185,32 @@ def test_build_subset_applies_buffer_and_extra(monkeypatch):
 
 
 def test_combine_downloads_all_providers(monkeypatch, provider_datasets):
+    """
+      Test whether:
+        - WeatherCombinator.combine calls the function 'WeatherCombinator._fetch' only once for every provider
+        - all requested parameters are added to the final dataset
+
+    """
     provider_datasets['cmems_curr'] = make_dataset('utotal', 0.5, np.arange(50, 52.01, 0.25),
                                                    np.arange(0, 2.01, 0.25),
                                                    pd.date_range('2025-01-01', periods=7, freq='1h'))
     requested = []
 
     def fake_fetch(self, spec, time_start, time_end, bbox):
+        """
+        Add provider name to requested, if function is called with corresponding specification.
+        Returns provider specification.
+
+        :param spec: provider definition/specification
+        :type spec: dict
+        :param time_start: start time
+        :type time_start: pd.Timestamp
+        :param time_end: end time
+        :type time_end: pd.Timestamp
+        :param bbox: map
+        :type bbox: Map
+        :return: provider specification for provider with 'name'
+        """
         name = next(n for n, s in WeatherCombinator.PROVIDERS.items() if s['downloader'] == spec['downloader']
                     and s.get('dataset_id') == spec.get('dataset_id'))
         requested.append(name)
