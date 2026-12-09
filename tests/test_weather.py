@@ -39,14 +39,6 @@ def test_get_v(theta, windspeed, v_res):
 # ---------------------------------------------------------------------------------------------------------------------
 # WeatherCombinator
 # ---------------------------------------------------------------------------------------------------------------------
-def make_dataset(var, value, lat, lon, times, lat_name='latitude', lon_name='longitude'):
-    data = np.full((len(times), len(lat), len(lon)), value, dtype=float)
-    return xr.Dataset(
-        {var: (['time', lat_name, lon_name], data, {'units': 'm'})},
-        coords={'time': times, lat_name: lat, lon_name: lon},
-    )
-
-
 @pytest.fixture
 def provider_datasets():
     times_3h = pd.date_range('2025-01-01', periods=3, freq='3h')
@@ -60,16 +52,64 @@ def provider_datasets():
     }
 
 
-def test_combine_datasets_uses_reference_grid(provider_datasets):
-    ds = WeatherCombinator().combine_datasets(provider_datasets)
+def make_dataset(var, value, lat, lon, times, lat_name='latitude', lon_name='longitude'):
+    data = np.full((len(times), len(lat), len(lon)), value, dtype=float)
+    return xr.Dataset(
+        {var: (['time', lat_name, lon_name], data, {'units': 'm'})},
+        coords={'time': times, lat_name: lat, lon_name: lon},
+    )
 
-    ref = provider_datasets['cmems_wave']
-    np.testing.assert_array_equal(ds['latitude'], ref['latitude'])
-    np.testing.assert_array_equal(ds['longitude'], ref['longitude'])
-    np.testing.assert_array_equal(ds['time'], ref['time'])
+
+def linear_field(offset, lat, lon, times, t0):
+    """
+    Field that is linear in time, latitude and longitude (in [-180, 180)). The time is counted in hours from ``t0``;
+    datasets that are combined must use the same ``t0`` to describe the same field.
+    """
+    hours = np.asarray((pd.DatetimeIndex(times) - t0) / pd.Timedelta(hours=1))
+    lon = (np.asarray(lon) + 180) % 360 - 180
+    return offset + 0.5 * hours[:, None, None] + 1.0 * np.asarray(lat)[None, :, None] + 2.0 * lon[None, None, :]
+
+
+def make_linear_dataset(var, offset, lat, lon, times, t0, lat_name='latitude', lon_name='longitude'):
+    return xr.Dataset(
+        {var: (['time', lat_name, lon_name], linear_field(offset, lat, lon, times, t0), {'units': 'm'})},
+        coords={'time': times, lat_name: lat, lon_name: lon},
+    )
+
+
+def test_combine_datasets_uses_reference_grid():
+    """
+    Test whether:
+       - resulting dataset uses the reference grid
+       - other datasets are correctly interpolated to the reference grid
+
+    All fields are linear in time, latitude and longitude, so linear interpolation must reproduce them exactly. The
+    grids of the other providers are offset to the reference grid so that every value has to be interpolated.
+    """
+    ref_lat = np.arange(50, 52.01, 0.5)
+    ref_lon = np.arange(0, 2.01, 0.5)
+    ref_times = pd.date_range('2025-01-01', periods=3, freq='3h')
+    t0 = ref_times[0]
+    datasets = {
+        'cmems_wave': make_linear_dataset('VHM0', 0.0, ref_lat, ref_lon, ref_times, t0),
+        'cmems_phys': make_linear_dataset('thetao', 10.0, np.arange(49.8, 52.3, 0.3), np.arange(-0.1, 2.2, 0.3),
+                                          pd.date_range(t0 - pd.Timedelta(minutes=30), periods=8, freq='1h'), t0),
+        # GFS-like: lat descending, longitudes in [0, 360) crossing the 0° meridian, short coordinate names
+        'gfs': make_linear_dataset('Temperature_surface', 280.0, np.arange(52.75, 49, -1.0),
+                                   np.array([0.75, 1.75, 2.75, 359.75]), ref_times, t0, lat_name='lat',
+                                   lon_name='lon'),
+    }
+
+    ds = WeatherCombinator().combine_datasets(datasets)
+
+    np.testing.assert_array_equal(ds['latitude'], ref_lat)
+    np.testing.assert_array_equal(ds['longitude'], ref_lon)
+    np.testing.assert_array_equal(ds['time'], ref_times)
     assert set(ds.data_vars) == {'VHM0', 'thetao', 'Temperature_surface'}
-    assert float(ds['thetao'].mean()) == pytest.approx(10.0)
-    assert float(ds['Temperature_surface'].mean()) == pytest.approx(280.0)
+    for var, offset in (('VHM0', 0.0), ('thetao', 10.0), ('Temperature_surface', 280.0)):
+        assert not ds[var].isnull().any(), f'{var} contains NaN'
+        np.testing.assert_allclose(ds[var].transpose('time', 'latitude', 'longitude'),
+                                   linear_field(offset, ref_lat, ref_lon, ref_times, t0), rtol=1e-10, atol=1e-8)
 
 
 def test_combine_datasets_missing_reference(provider_datasets):
