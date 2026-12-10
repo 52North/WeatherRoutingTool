@@ -1,0 +1,14 @@
+# Test weather data: combined data of CMEMS (waves, physics, currents) and GFS with the source names.
+description: test weather data (CMEMS waves, physics, currents and GFS)
+variables:
+  VHM0: {to: sea_surface_wave_significant_height}
+  VMDR: {to: sea_surface_wave_from_direction}
+  VTPK: {to: sea_surface_wave_period_at_variance_spectral_density_maximum}
+  thetao: {to: sea_water_temperature, select: {depth: 0.5}}
+  so: {to: sea_water_salinity, select: {depth: 0.5}}
+  utotal: {to: eastward_sea_water_velocity, select: {depth: 0.5}}
+  vtotal: {to: northward_sea_water_velocity, select: {depth: 0.5}}
+  u-component_of_wind_height_above_ground: {to: eastward_wind, select: {height_above_ground: 10}}
+  v-component_of_wind_height_above_ground: {to: northward_wind, select: {height_above_ground: 10}}
+  Pressure_reduced_to_MSL_msl: {to: air_pressure_at_mean_sea_level}
+  Temperature_surface: {to: surface_temperature}

@@ -5,8 +5,9 @@ from astropy import units as u
 
 from WeatherRoutingTool.environmental_data.catalogue import get_variable, variable_catalogue
 from WeatherRoutingTool.environmental_data.mapping import (LEGACY_MAPPING, SourceMapping, builtin_mapping,
-                                                           builtin_mapping_names, load_mapping, mapping_for_file,
-                                                           mapping_path_for_file, parse_mapping, parse_source_unit)
+                                                           builtin_mapping_names, check_mapping, load_mapping,
+                                                           mapping_for_file, mapping_path_for_file, parse_mapping,
+                                                           parse_source_unit)
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 
 
@@ -25,11 +26,12 @@ def test_catalogue_sea_floor_depth():
 @pytest.mark.parametrize('name', builtin_mapping_names())
 def test_builtin_mappings_are_valid(name):
     """
-    Test that every built-in mapping can be loaded, i.e. it fits the schema and the variable catalogue.
+    Test that every built-in mapping fits the schema and the variable catalogue.
     """
     mapping = builtin_mapping(name)
     assert isinstance(mapping, SourceMapping)
     assert mapping.variables
+    assert check_mapping(mapping, variable_catalogue(), name) is mapping
 
 
 def test_builtin_mapping_names():
@@ -70,22 +72,33 @@ def test_source_name():
 
 
 @pytest.mark.parametrize('raw, message', [
-    ({'variables': {'a': {'to': 'unknown_variable'}}}, 'not a canonical name'),
-    ({'variables': {'a': {'to': 'wave_height'}}}, 'not a canonical name'),  # alias instead of canonical name
     ({'variables': {'a': {'to': 'eastward_wind'}, 'b': {'to': 'eastward_wind'}}}, 'more than one source variable'),
-    ({'variables': {'a': {'to': 'eastward_wind', 'units': 'K'}}}, 'cannot be converted'),
     ({'variables': {'a': {'to': 'eastward_wind', 'units': 'not_a_unit'}}}, 'Unknown unit'),
-    ({'variables': {'a': {'to': 'eastward_wind', 'positive': 'up'}}}, 'only allowed for vertical quantities'),
     ({'variables': {'a': {'to': 'eastward_wind', 'unknown_key': 1}}}, 'Extra inputs'),
     ({'unknown_key': 1, 'variables': {}}, 'Extra inputs'),
     ({}, 'variables'),
 ])
 def test_invalid_mapping(raw, message):
     """
-    Test that invalid mappings raise a WRTEnvironmentalDataError with a helpful message.
+    Test that mappings that do not fit the schema raise a WRTEnvironmentalDataError with a helpful message.
     """
     with pytest.raises(WRTEnvironmentalDataError, match=message):
         parse_mapping(raw, 'test')
+
+
+@pytest.mark.parametrize('raw, message', [
+    ({'variables': {'a': {'to': 'unknown_variable'}}}, 'not a canonical name'),
+    ({'variables': {'a': {'to': 'wave_height'}}}, 'not a canonical name'),  # alias instead of canonical name
+    ({'variables': {'a': {'to': 'eastward_wind', 'units': 'K'}}}, 'cannot be converted'),
+    ({'variables': {'a': {'to': 'eastward_wind', 'positive': 'up'}}}, 'only allowed for vertical quantities'),
+])
+def test_mapping_does_not_fit_catalogue(raw, message):
+    """
+    Test that mappings that fit the schema but not the variable catalogue are rejected by check_mapping.
+    """
+    mapping = parse_mapping(raw, 'test')
+    with pytest.raises(WRTEnvironmentalDataError, match=message):
+        check_mapping(mapping, variable_catalogue(), 'test')
 
 
 @pytest.mark.parametrize('unit_string, expected', [
@@ -126,8 +139,8 @@ def test_load_mapping(tmp_path):
     mapping = load_mapping(path)
     assert mapping.variables['hs'].to == 'sea_surface_wave_significant_height'
 
-    path.write_text('variables:\n  hs: {to: unknown}\n')
-    with pytest.raises(WRTEnvironmentalDataError, match='my.yaml'):
+    path.write_text('variables:\n  hs: {to: sea_surface_wave_significant_height, units: not_a_unit}\n')
+    with pytest.raises(WRTEnvironmentalDataError, match="(?s)my.yaml.*Unknown unit 'not_a_unit'"):
         load_mapping(path)
 
     with pytest.raises(WRTEnvironmentalDataError, match='Cannot read mapping'):

@@ -1766,7 +1766,7 @@ class IsoBased(RoutingAlg):
             ds_depth_coarsened = ds_depth_coarsened.where(
                 (ds_depth_coarsened.latitude > map_size.lat1) & (ds_depth_coarsened.latitude < map_size.lat2) &
                 (ds_depth_coarsened.longitude > map_size.lon1) & (ds_depth_coarsened.longitude < map_size.lon2) &
-                (ds_depth_coarsened.z < 0), drop=True)
+                (ds_depth_coarsened[water_depth.DEPTH_VARIABLE] > 0), drop=True)
 
         self.fig_coverage, self.ax_coverage = graphics.generate_basemap(
             map_coords=map_size.get_var_tuple(),

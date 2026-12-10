@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Annotated, List, Literal, Optional, Self, Union, Dict
 
 import pandas as pd
-import xarray as xr
 from geovectorslib import geod
 from pydantic import BaseModel, Field, field_validator, model_validator, PrivateAttr, ValidationError, ValidationInfo
 
+from WeatherRoutingTool.environmental_data.files import open_environmental_file
 from WeatherRoutingTool.utils.errors import WRTConfigError
 
 logger = logging.getLogger('WRT.Config')
@@ -452,7 +452,7 @@ class Config(BaseModel):
             return self
         if self.WEATHER_DATA.exists():
             try:
-                ds = xr.open_dataset(self.WEATHER_DATA)
+                ds = open_environmental_file(self.WEATHER_DATA)
 
                 # Check lat/lon bounds
                 lat = ds['latitude'].values
@@ -504,7 +504,7 @@ class Config(BaseModel):
             return self
         if self.DEPTH_DATA.exists():
             try:
-                ds = xr.open_dataset(self.DEPTH_DATA)
+                ds = open_environmental_file(self.DEPTH_DATA, ['sea_floor_depth'])
 
                 # Check lat/lon bounds
                 lat = ds['latitude'].values

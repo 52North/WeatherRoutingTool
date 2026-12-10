@@ -1,0 +1,5 @@
+# Test depth data: ETOPO 2022 bedrock elevation.
+description: test depth data (ETOPO 2022 bedrock elevation)
+variables:
+  # elevation relative to mean sea level, positive upwards (negative below sea level)
+  z: {to: sea_floor_depth, positive: up, units: m}

@@ -9,11 +9,11 @@ from pathlib import Path
 import xarray as xr
 
 import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.files import open_environmental_file, write_environmental_file
 from WeatherRoutingTool.utils.errors import WRTAPIError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.unit_conversion import round_time
 from WeatherRoutingTool.weather.combinator import WeatherCombinator
 from WeatherRoutingTool.weather.fake import FakeWeatherGenerator
-from WeatherRoutingTool.weather.utils import check_units
 
 logger = logging.getLogger('WRT.weather')
 
@@ -24,10 +24,15 @@ class WeatherCommunicator:
 
     On initialisation the weather data is provided according to ``data_mode`` and stored in ``ds``:
 
-    - ``'from_file'``: the data is read from ``file_path``
+    - ``'from_file'``: the data is read from ``file_path`` with the mapping next to it (see
+      ``WeatherRoutingTool.environmental_data.files.open_environmental_file``)
     - ``'automatic'``: the data is downloaded and combined by ``WeatherCombinator`` and written to ``file_path``
     - ``'odc'``: (deprecated) the data is loaded from an Open Data Cube instance and written to ``file_path``
     - ``'fake'``: synthetic data is generated and written to ``file_path``
+
+    In the last three cases, the mapping of the data is written next to ``file_path``
+    (``<stem>.mapping.yaml``). ``ds`` contains the canonical variables of the variable catalogue
+    (``environmental_data/catalogue.yaml``) with their units and the dimensions ``(time, latitude, longitude)``.
 
     Other modules should only use the attributes ``ds``, ``time_start``, ``time_end``, ``time_res`` and
     ``map_size``.
@@ -87,7 +92,6 @@ class WeatherCommunicator:
             raise WRTAPIError(f"Unknown weather data mode '{data_mode}', must be one of {list(loaders)}")
 
         self.ds = loaders[data_mode](**fake_kwargs)
-        check_units(self.ds)
         self.print_init()
 
     def print_init(self):
@@ -101,13 +105,13 @@ class WeatherCommunicator:
     # ------------------------------------------------------------------------------------------------------------
     def _load_from_file(self, **_):
         logger.info(form.get_log_step(f'Reading weather data from file: {self.file_path}', 0))
-        return xr.open_dataset(self.file_path)
+        return open_environmental_file(self.file_path)
 
     def _load_via_combinator(self, **_):
         logger.info(form.get_log_step('Automatic download of weather data.', 0))
         ds = WeatherCombinator().combine(self.time_start, self.time_end, self.map_size.get_widened_map(1),
                                          self.providers)
-        return self._cache(ds)
+        return self._cache(ds, WeatherCombinator.mapping(self.providers))
 
     def _load_fake(self, coord_res=None, var_dict=None, gauss_dict=None, **_):
         logger.info(form.get_log_step('Faking weather data.', 0))
@@ -122,21 +126,23 @@ class WeatherCommunicator:
         )
         ds = generator.generate()
         FakeWeatherGenerator.write_reduced_data(ds, self.file_path)
-        return self._cache(ds)
+        return self._cache(ds, FakeWeatherGenerator.mapping())
 
-    def _cache(self, ds):
+    def _cache(self, ds, mapping):
         """
-        Write the data to ``file_path`` and read it back lazily.
+        Write the data and its mapping to ``file_path`` and read it back lazily as canonical variables.
 
-        :param ds: weather data
+        :param ds: weather data with source names
         :type ds: xarray.Dataset
-        :return: weather data read from ``file_path``
+        :param mapping: mapping of the weather data
+        :type mapping: WeatherRoutingTool.environmental_data.mapping.SourceMapping
+        :return: canonical weather data read from ``file_path``
         :rtype: xarray.Dataset
         """
         logger.info(form.get_log_step(f'Writing weather data to file {self.file_path}', 1))
-        ds.to_netcdf(self.file_path)
+        write_environmental_file(ds, self.file_path, mapping)
         ds.close()
-        return xr.open_dataset(self.file_path)
+        return open_environmental_file(self.file_path, mapping=mapping)
 
     # ------------------------------------------------------------------------------------------------------------
     # DEPRECATED: Open Data Cube support. To remove it, delete this method and the 'odc' entry in ``__init__``.
@@ -201,5 +207,5 @@ class WeatherCommunicator:
                 raise WRTEnvironmentalDataError(f"Odc product not loaded. {err}")
 
         datasets = {name: load(*args) for name, args in odc_products.items()}
-        return self._cache(WeatherCombinator().combine_datasets(datasets))
+        return self._cache(WeatherCombinator().combine_datasets(datasets), WeatherCombinator.mapping())
     # ------------------------------------------------------------------------------------------------------------

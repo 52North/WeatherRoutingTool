@@ -9,6 +9,7 @@ import xarray as xr
 from maridatadownloader import BoxSubset, get_downloader
 
 import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, merge_mappings
 from WeatherRoutingTool.utils.errors import WRTAPIError
 from WeatherRoutingTool.utils.unit_conversion import check_dataset_spacetime_consistency
 
@@ -62,6 +63,22 @@ class WeatherCombinator:
             'time_step': 3,
         },
     }
+
+    @classmethod
+    def mapping(cls, providers=None):
+        """
+        Return the mapping of the combined data of several providers.
+
+        Every provider has a built-in mapping with the same name (``environmental_data/mappings``).
+
+        :param providers: names of providers from ``PROVIDERS`` (or a dict with these names as keys, see
+            ``combine``); if None, all providers
+        :type providers: iterable or None
+        :rtype: WeatherRoutingTool.environmental_data.mapping.SourceMapping
+        """
+        names = list(cls.PROVIDERS) if providers is None else list(providers)
+        return merge_mappings([builtin_mapping(name) for name in names],
+                              description=f"combined data of the providers {', '.join(names)}")
 
     def __init__(self, reference='cmems_wave'):
         if reference not in self.PROVIDERS:

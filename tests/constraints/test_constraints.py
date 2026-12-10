@@ -80,6 +80,27 @@ def test_safe_waterdepth(data_dir, constraint_list):
     assert is_constrained[1] == 0
 
 
+def test_waterdepth_values(data_dir):
+    """
+    Test that the water depth is the bilinear interpolation of the sea floor depth (positive below sea level, i.e. the
+    negative ETOPO elevation 'z'), NaN outside the data, and that points with less depth than required are
+    constrained.
+    """
+    depthfile = os.path.join(data_dir, 'reduced_testdata_depth.nc')
+    waterdepth = WaterDepth("from_file", 20, Map(50, 0, 55, 5), depthfile)
+
+    lat = np.array([51.16, 52.0, 52.5, 51.5, 60.0])
+    lon = np.array([2.5, 2.05, 2.5, 2.2, 2.5])
+    raw = xr.open_dataset(depthfile)['z']
+    expected = -raw.interp(latitude=xr.DataArray(lat, dims='p'), longitude=xr.DataArray(lon, dims='p'),
+                           method='linear').to_numpy()
+
+    depth = waterdepth.get_current_depth(lat, lon)
+    np.testing.assert_array_equal(depth, expected)
+    assert np.isnan(depth[-1])
+    np.testing.assert_array_equal(waterdepth.constraint_on_point(lat, lon, None), expected < 20)
+
+
 '''
     test shape of is_constrained
 '''

@@ -13,11 +13,16 @@ import sqlalchemy
 import xarray as xr
 from global_land_mask import globe
 from maridatadownloader import BoxSubset, get_downloader
+from scipy.interpolate import RegularGridInterpolator
 from shapely.geometry import Point, LineString, box
 from shapely.strtree import STRtree
 
 import WeatherRoutingTool.utils.graphics as graphics
 import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
+from WeatherRoutingTool.environmental_data.files import open_environmental_file
+from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, mapping_path_for_file, write_mapping
+from WeatherRoutingTool.environmental_data.normaliser import normalise
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError, WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
@@ -550,10 +555,19 @@ class StatusCodeError(NegativeContraint):
 class WaterDepth(NegativeContraint):
     """
     Constraint such that the boat can't cross over a minimal water depth
+
+    The depth data is provided as canonical variable ``sea_floor_depth`` (in m, positive below sea level, see
+    ``environmental_data/catalogue.yaml``). Files that are written here (automatic download, ODC) keep the source
+    names; their mapping is written next to them.
     """
 
+    #: name of the depth variable in ``depth_data``
+    DEPTH_VARIABLE = 'sea_floor_depth'
+    #: built-in mapping of the downloaded depth data
+    DEPTH_MAPPING = 'etopo'
+
     map_size: Map
-    depth_data: xr  # the xarray.Dataset is expected to have a variable called "z" (as in the original ETOPO dataset)
+    depth_data: xr.Dataset  # canonical depth data with the variable DEPTH_VARIABLE
     current_depth: np.ndarray
     min_depth: float
 
@@ -565,6 +579,7 @@ class WaterDepth(NegativeContraint):
         self.map_size = map_size
 
         self.depth_data = None
+        self._interpolator = None
 
         if data_mode == 'skip':
             return
@@ -576,6 +591,12 @@ class WaterDepth(NegativeContraint):
             self.depth_data = self.load_data_from_file(depth_path)
         else:
             raise WRTAPIError('Option "' + data_mode + '" not implemented for download of depth data!')
+
+        # bilinear interpolation (same as xarray.DataArray.interp(method='linear')), set up once for fast point queries
+        depth = self.depth_data[self.DEPTH_VARIABLE].transpose('latitude', 'longitude')
+        self._interpolator = RegularGridInterpolator((depth['latitude'].values, depth['longitude'].values),
+                                                     depth.values, method='linear', bounds_error=False,
+                                                     fill_value=np.nan)
 
     def load_data_ODC(self, depth_path, product_name, measurements=None):
         """
@@ -621,7 +642,9 @@ class WaterDepth(NegativeContraint):
             ds_datacube = self._scale(ds_datacube)
         # Note: if depth_path already exists, the file will be overwritten!
         self._to_netcdf(ds_datacube, depth_path)
-        return ds_datacube
+        mapping = builtin_mapping(self.DEPTH_MAPPING)
+        write_mapping(mapping, mapping_path_for_file(depth_path))
+        return normalise(ds_datacube, mapping, variable_catalogue(), [self.DEPTH_VARIABLE]).load()
 
     def load_data_automatic(self, depth_path):
         """
@@ -629,7 +652,7 @@ class WaterDepth(NegativeContraint):
 
         :param depth_path: Path to where depth data should be written to
         :type depth_path: str
-        :return: Depth data loaded from NCEI
+        :return: canonical depth data read from the downloaded file
         :rtype: xarray.Dataset
         """
         logger.info(form.get_log_step('Automatic download of depth data', 0))
@@ -642,42 +665,41 @@ class WaterDepth(NegativeContraint):
 
         # Note: if depth_path already exists, the file will be overwritten!
         downloader = get_downloader("etopo", chunks={"latitude": "100MB", "longitude": "100MB"})
-        return downloader.save_to_file(depth_path, subset=subset)
+        downloader.save_to_file(depth_path, subset=subset)
+        mapping = builtin_mapping(self.DEPTH_MAPPING)
+        write_mapping(mapping, mapping_path_for_file(depth_path))
+        return open_environmental_file(depth_path, [self.DEPTH_VARIABLE], mapping=mapping, lazy=False)
 
     def load_data_from_file(self, depth_path):
         """
         Load depth data from given file
 
+        The file is read with the mapping next to it (see ``open_environmental_file``) and loaded into memory for fast
+        point queries.
+
         :param depth_path: Path to the depth data
         :type depth_path: str
-        :return: Depth data loaded from file
+        :return: canonical depth data
         :rtype: xarray.Dataset
         """
 
         # FIXME: if this loads the whole file into memory, apply subsetting already here
         # FIXME: can we delete the chunks for figure generation completely?
         logger.info(form.get_log_step(f'Downloading depth data from file: {depth_path}', 0))
-        ds_depth = None
-        # if graphics.get_figure_path():
-        #    ds_depth = xr.open_dataset(depth_path, chunks={"time": "500MB"}, decode_times=False)
-        # else:
-        ds_depth = xr.open_dataset(depth_path)
-        return ds_depth
+        return open_environmental_file(depth_path, [self.DEPTH_VARIABLE], lazy=False)
 
     def set_draught(self, depth):
         self.min_depth = depth
 
     def constraint_on_point(self, lat, lon, time):
         self.check_depth(lat, lon, time)
-        return_value = self.current_depth > -self.min_depth
+        return_value = self.current_depth < self.min_depth
         # form.print_step('current_depth:' + str(self.current_depth), 1)
         return return_value
 
     def check_depth(self, lat, lon, time):
-        lat_da = xr.DataArray(lat, dims="dummy")
-        lon_da = xr.DataArray(lon, dims="dummy")
-        rounded_ds = self.depth_data["z"].interp(latitude=lat_da, longitude=lon_da, method="linear")
-        self.current_depth = rounded_ds.to_numpy()
+        points = np.column_stack([np.ravel(lat), np.ravel(lon)])
+        self.current_depth = self._interpolator(points).reshape(np.shape(lat))
 
     def print_info(self):
         logger.info(form.get_log_step("minimum water depth=" + str(self.min_depth) + "m", 1))
@@ -689,10 +711,11 @@ class WaterDepth(NegativeContraint):
     def plot_depth_map_from_file(self, path):
         level_diff = 10
 
-        ds_depth = xr.open_dataset(path)
-        depth = ds_depth["z"].where((ds_depth.lat > self.map_size.lat1) & (ds_depth.lat < self.map_size.lat2) & (
-                ds_depth.lon > self.map_size.lon1) & (ds_depth.lon < self.map_size.lon2) & (ds_depth.z < 0),
-                                    drop=True, )
+        ds_depth = open_environmental_file(path, [self.DEPTH_VARIABLE])
+        depth = ds_depth[self.DEPTH_VARIABLE]
+        depth = depth.where((depth.latitude > self.map_size.lat1) & (depth.latitude < self.map_size.lat2) & (
+                depth.longitude > self.map_size.lon1) & (depth.longitude < self.map_size.lon2) & (depth > 0),
+                            drop=True, )
 
         # depth = ds_depth['deptho'].where((ds_depth.latitude > lat_start) & (ds_depth.latitude < lat_end) & (
         # ds_depth.longitude > lon_start) & (ds_depth.longitude < lon_end),drop=True) #.where((ds_depth.deptho>-100)
@@ -701,8 +724,9 @@ class WaterDepth(NegativeContraint):
         fig, ax = plt.subplots(figsize=(12, 10))
         ax = fig.add_subplot(111, projection=ccrs.PlateCarree())
         depth.plot.contourf(ax=ax,  # extend='max',
-                            # levels=np.arange(-60, 0, 0.1),  high-resolution contours
-                            levels=np.arange(-100, 0, level_diff), transform=ccrs.PlateCarree(), )
+                            # levels=np.arange(0.1, 60, 0.1),  high-resolution contours
+                            levels=np.arange(level_diff, 101, level_diff), cmap='viridis_r',
+                            transform=ccrs.PlateCarree(), )
 
         fig.subplots_adjust(left=0.05, right=1, bottom=0.05, top=0.95, wspace=0, hspace=0)
         ax.add_feature(cf.LAND)
@@ -723,11 +747,12 @@ class WaterDepth(NegativeContraint):
         ds_depth_coarsened = ds_depth_coarsened.where(
             (ds_depth_coarsened.latitude > self.map_size.lat1) & (ds_depth_coarsened.latitude < self.map_size.lat2) & (
                     ds_depth_coarsened.longitude > self.map_size.lon1) & (
-                    ds_depth_coarsened.longitude < self.map_size.lon2) & (ds_depth_coarsened.z < 0), drop=True, )
+                    ds_depth_coarsened.longitude < self.map_size.lon2) & (ds_depth_coarsened[self.DEPTH_VARIABLE] > 0),
+            drop=True, )
 
         ax = fig.add_subplot(111, projection=ccrs.PlateCarree())
-        cp = ds_depth_coarsened["z"].plot.contourf(ax=ax, levels=np.arange(-100, 0, level_diff),
-                                                   transform=ccrs.PlateCarree())
+        cp = ds_depth_coarsened[self.DEPTH_VARIABLE].plot.contourf(ax=ax, levels=np.arange(level_diff, 101, level_diff),
+                                                                   cmap='viridis_r', transform=ccrs.PlateCarree())
         fig.colorbar(cp, ax=ax, shrink=0.7, label="Wassertiefe (m)", pad=0.1)
 
         fig.subplots_adjust(left=0.1, right=1.2, bottom=0, top=1, wspace=0, hspace=0)

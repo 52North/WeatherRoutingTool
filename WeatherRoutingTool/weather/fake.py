@@ -10,6 +10,7 @@ import numpy as np
 import xarray as xr
 
 from WeatherRoutingTool.utils.errors import WRTAPIError
+from WeatherRoutingTool.weather.combinator import WeatherCombinator
 from WeatherRoutingTool.weather.utils import get_theta_from_uv, get_u, get_v
 
 logger = logging.getLogger('WRT.weather')
@@ -19,8 +20,8 @@ class FakeWeatherGenerator:
     """
     Generator of synthetic weather data for testing.
 
-    All variables of ``UNITS_DICT`` are set to constant values on a regular grid that covers the map size. Optionally,
-    a Gaussian disturbance in space and time is added to the wind and wave height.
+    All variables of the providers of ``WeatherCombinator`` are set to constant values on a regular grid that covers
+    the map size. Optionally, a Gaussian disturbance in space and time is added to the wind and wave height.
 
     :param time_start: first time step of the data
     :type time_start: datetime.datetime
@@ -32,8 +33,8 @@ class FakeWeatherGenerator:
     :type map_size: WeatherRoutingTool.utils.maps.Map
     :param coord_res: resolution of the latitude and longitude grid in degrees
     :type coord_res: float
-    :param var_dict: constant values for the variables, keys are the variable names of ``UNITS_DICT`` and values are
-        in the units of ``UNITS_DICT``; variables that are not given are set to 0
+    :param var_dict: constant values for the variables, keys are the source names (see ``mapping``) and values are
+        in the source units; variables that are not given are set to 0
     :type var_dict: dict or None
     :param gauss_dict: settings of the Gaussian disturbance with the keys ``lat`` and ``lon`` (centre in degrees),
         ``target_height_wind`` (peak wind speed in m/s) and ``target_height_wave`` (peak significant wave height in
@@ -493,6 +494,17 @@ class FakeWeatherGenerator:
         i_lat = int(np.rint((lat - start_lat) / del_coord))
 
         return i_lat, i_lon
+
+    @staticmethod
+    def mapping():
+        """
+        Return the mapping of the synthetic data to the canonical variables.
+
+        The synthetic data uses the source names of the combined data of all providers of ``WeatherCombinator``.
+
+        :rtype: WeatherRoutingTool.environmental_data.mapping.SourceMapping
+        """
+        return WeatherCombinator.mapping()
 
     @staticmethod
     def write_reduced_data(ds, filepath):

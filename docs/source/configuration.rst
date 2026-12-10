@@ -288,19 +288,38 @@ They inherit the top-level loggers' logging level.
 Input data
 ----------
 
-The WRT currently requires data for the water depth as well as the following environmental parameters:
+The WRT currently requires data for the water depth as well as the following environmental parameters. Inside the WRT,
+every variable has a canonical name (based on the `CF standard names
+<https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html>`_) and a fixed unit, as
+defined in the variable catalogue (``WeatherRoutingTool/environmental_data/catalogue.yaml``). The names in brackets are
+those of the automatically downloaded data:
 
-- u-component_of_wind_height_above_ground (u-component of wind @ Specified height level above ground)
-- v-component_of_wind_height_above_ground (v-component of wind @ Specified height level above ground)
-- vtotal (Northward total velocity: Eulerian + Waves + Tide)
-- utotal (Eastward total velocity: Eulerian + Waves + Tide)
-- VHMO (spectral significant wave height @ sea surface)
-- VMDR (mean wave direction @ sea surface)
-- VTPK (wave period at spectral peak)
-- thetao (potential temperature)
-- Pressure_reduced_to_MSL_msl (pressure reduced to mean sea level)
-- Temperature_surface (temperature at the water surface)
-- so (salinity)
+- eastward_wind, northward_wind (wind components at 10 m above ground; GFS: u-/v-component_of_wind_height_above_ground)
+- eastward_sea_water_velocity, northward_sea_water_velocity (total surface current; CMEMS: utotal, vtotal)
+- sea_surface_wave_significant_height (CMEMS: VHM0)
+- sea_surface_wave_from_direction (mean wave direction; CMEMS: VMDR)
+- sea_surface_wave_period_at_variance_spectral_density_maximum (wave period at spectral peak; CMEMS: VTPK)
+- sea_water_temperature (CMEMS: thetao at 0.5 m)
+- sea_water_salinity (CMEMS: so at 0.5 m)
+- air_pressure_at_mean_sea_level (GFS: Pressure_reduced_to_MSL_msl)
+- surface_temperature (GFS: Temperature_surface)
+- sea_floor_depth (water depth, positive below sea level; ETOPO: z, the elevation)
+
+Data files keep the names and units of their source. How the source variables translate to the canonical variables is
+described by a mapping file next to the data file: ``<name>.mapping.yaml`` for ``<name>.nc``. Every mapping entry states
+the canonical name (``to``) and optionally the unit (``units``, if the file does not state it), the level to select
+(``select``, e.g. ``{depth: 0.5}``) and the sign convention of vertical quantities (``positive``). For example:
+
+.. code-block:: yaml
+
+    variables:
+      VHM0: {to: sea_surface_wave_significant_height}
+      thetao: {to: sea_water_temperature, select: {depth: 0.5}}
+      u10: {to: eastward_wind, units: m s-1}
+
+Mappings for the built-in sources are part of the package (``WeatherRoutingTool/environmental_data/mappings``). Files that
+the WRT downloads are written together with their mapping. For files without a mapping, the layout of the former WRT
+files (the source names above in one weather file and ``z`` in the depth file) is assumed; this fallback is deprecated.
 
 Thereby, the depth data and the weather data need to be wrapped in separate `netCDF <https://www.unidata.ucar.edu/software/netcdf>`_ files.
 If no input data is provided but the config parameters ``DEPTH_DATA`` and ``WEATHER_DATA`` are set to valid paths,

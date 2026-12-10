@@ -1,5 +1,5 @@
 """
-Helper functions of the weather module: unit checks, wind component conversions and visualisation.
+Helper functions of the weather module: wind component conversions and visualisation.
 """
 import logging
 
@@ -11,44 +11,6 @@ import numpy as np
 from WeatherRoutingTool.utils.errors import WRTAPIError
 
 logger = logging.getLogger('WRT.weather')
-
-UNITS_DICT = {
-    'Pressure_reduced_to_MSL_msl': ['Pa'],
-    'so': ['1e-3'],
-    'Temperature_surface': ['K'],
-    'thetao': ['degrees_C', '°C'],
-    'u-component_of_wind_height_above_ground': ['m s-1', 'm/s'],
-    'v-component_of_wind_height_above_ground': ['m s-1', 'm/s'],
-    'utotal': ['m s-1', 'm/s'],
-    'vtotal': ['m s-1', 'm/s'],
-    'VHM0': ['m'],
-    'VMDR': ['degree'],
-    'VTPK': ['s']
-}
-
-
-def check_units(ds):
-    """
-    Check the units of the data variables of a dataset against ``UNITS_DICT``.
-
-    Logs a warning for variables without ``units`` attribute, for variables with a unit that is not listed in
-    ``UNITS_DICT`` and for variables that are not expected at all. No exception is raised and the data is not
-    modified.
-
-    :param ds: weather data
-    :type ds: xarray.Dataset
-    """
-    for var_name, data_array in ds.data_vars.items():
-        if var_name in UNITS_DICT:
-            if 'units' not in data_array.attrs:
-                logger.warning(f"Weather data variable '{var_name}' has no 'units' attribute.")
-            else:
-                unit = data_array.attrs['units']
-                if unit not in UNITS_DICT[var_name]:
-                    logger.warning(f"Weather data variable '{var_name}' has the wrong unit '{unit}', "
-                                   f"should be one of '{UNITS_DICT[var_name]}'.")
-        else:
-            logger.warning(f"Weather data variable '{var_name}' found, but not expected. Will be ignored.")
 
 
 def get_theta_from_uv(u, v):
@@ -113,19 +75,15 @@ def visualise_on_map(ds, variables: list) -> None:
     The user provides a list of variables that is displayed on a 3x3 panel. Only data for the 1st timestamp is
     visualised. The figure is saved to ``weather_variables_first_timestamp.png`` in the current working directory.
 
-    :param ds: weather data
+    :param ds: weather data with canonical variables (see ``WeatherCommunicator.ds``)
     :type ds: xarray.Dataset
-    :param variables: names of the variables in ``ds`` to visualise; every variable needs a ``units`` attribute
+    :param variables: canonical names of the variables in ``ds`` to visualise
     :type variables: list
     :raises WRTAPIError: if more than 9 variables are given
     '''
 
     if len(variables) > 9:
         raise WRTAPIError("The maximum number of variables to visualise is 9.")
-
-    # recognise variables with additional dimension 'depth'
-    vars_with_depth = ['so', 'thetao']
-    vars_with_height = ['u-component_of_wind_height_above_ground', 'v-component_of_wind_height_above_ground']
 
     proj = ccrs.PlateCarree()
     fig, axes = plt.subplots(3, 3, subplot_kw={"projection": proj}, figsize=(18, 18),
@@ -137,13 +95,7 @@ def visualise_on_map(ds, variables: list) -> None:
     for i, var in enumerate(variables):
         ax = axes[i]
 
-        if var in vars_with_depth:
-            data = ds[var].isel(time=0, depth=0)
-        else:
-            data = ds[var].isel(time=0)
-
-        if var in vars_with_height:
-            data = data.isel(height_above_ground=0)
+        data = ds[var].isel(time=0) if 'time' in ds[var].dims else ds[var]
 
         # plot data and map
         im = ax.pcolormesh(lon, lat, data, cmap='viridis', shading='auto')

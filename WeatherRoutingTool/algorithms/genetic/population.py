@@ -519,7 +519,7 @@ class PopulationFactory:
 
         # wave height grid
         lat_res, lon_res = 1, 1
-        wave_height = wt.ds.VHM0.isel(time=0)
+        wave_height = wt.ds['sea_surface_wave_significant_height'].isel(time=0)
         wave_height = wave_height[::lat_res, ::lon_res]
 
         # population

@@ -8,7 +8,9 @@ import xarray as xr
 from astropy import units as u
 
 import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.catalogue import get_variable
 from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
+from WeatherRoutingTool.environmental_data.files import open_environmental_file
 from WeatherRoutingTool.ship.output_catalogue import OutputSpec, resolve_outputs
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.ship_state import ShipState
@@ -16,22 +18,21 @@ from WeatherRoutingTool.utils.errors import WRTConfigError
 
 logger = logging.getLogger('WRT.ship')
 
-# Variables of the weather file that are sampled along the route by Boat.evaluate_weather:
-#   canonical name (variable catalogue): (source name, height above ground, depth, unit in the weather file)
-# ToDo: replace by the mappings per data source
-WEATHER_SOURCE_VARIABLES = {
-    'sea_surface_wave_from_direction': ('VMDR', None, None, 'degree'),
-    'sea_surface_wave_period_at_variance_spectral_density_maximum': ('VTPK', None, None, 's'),
-    'sea_surface_wave_significant_height': ('VHM0', None, None, 'm'),
-    'northward_sea_water_velocity': ('vtotal', None, 0.5, 'm / s'),
-    'eastward_sea_water_velocity': ('utotal', None, 0.5, 'm / s'),
-    'air_pressure_at_mean_sea_level': ('Pressure_reduced_to_MSL_msl', None, None, 'Pa'),
-    'sea_water_temperature': ('thetao', None, 0.5, 'deg_C'),
-    'sea_water_salinity': ('so', None, 0.5, '0.001'),
-    'surface_temperature': ('Temperature_surface', None, None, 'K'),
-    'eastward_wind': ('u-component_of_wind_height_above_ground', 10, None, 'm / s'),
-    'northward_wind': ('v-component_of_wind_height_above_ground', 10, None, 'm / s'),
-}
+# Canonical variables (variable catalogue) that are sampled along the route by Boat.evaluate_weather.
+# ToDo: replace by the variables the consumption model declares (required_environment, migration step 3)
+ENVIRONMENT_VARIABLES = (
+    'sea_surface_wave_from_direction',
+    'sea_surface_wave_period_at_variance_spectral_density_maximum',
+    'sea_surface_wave_significant_height',
+    'northward_sea_water_velocity',
+    'eastward_sea_water_velocity',
+    'air_pressure_at_mean_sea_level',
+    'sea_water_temperature',
+    'sea_water_salinity',
+    'surface_temperature',
+    'eastward_wind',
+    'northward_wind',
+)
 
 
 # Boat: Main class for boats. Classes 'Tanker' and 'SailingBoat' derive from it
@@ -81,20 +82,17 @@ class Boat(ABC):
         self.lon_min_max = [None, None]
 
     def get_weather_data(self):
-        """Return the lazily opened weather dataset.
+        """Return the weather data with the canonical variables of ``ENVIRONMENT_VARIABLES``.
 
-        The NetCDF data file referenced by ``self.weather_path`` is opened once
-        and then reused across subsequent weather lookups to avoid repeatedly
-        reopening the same dataset. The data is loaded into memory on first
-        access so repeated selections do not keep hitting disk.
+        The NetCDF data file referenced by ``self.weather_path`` is read once with the mapping next to it (see
+        ``open_environmental_file``) and reused across subsequent weather lookups. The data is loaded into memory on
+        first access so repeated selections do not keep hitting disk.
 
-        :return: xarray dataset containing the weather fields used by the vessel.
+        :return: canonical weather data
         :rtype: xarray.Dataset
         """
-        if self.weather_data == None:
-            weather_data = xr.open_dataset(self.weather_path)
-            self.weather_data = weather_data.load()
-            weather_data.close()
+        if self.weather_data is None:
+            self.weather_data = open_environmental_file(self.weather_path, ENVIRONMENT_VARIABLES, lazy=False)
         return self.weather_data
 
     def get_required_water_depth(self):
@@ -194,9 +192,8 @@ class Boat(ABC):
     def evaluate_weather(self, lats, lons, time) -> EnvironmentAlongRoute:
         """Sample the environmental values at the given positions and times.
 
-        This method reads the NetCDF file referenced by ``self.weather_path`` and
-        interpolates (nearest) the variables listed in ``WEATHER_SOURCE_VARIABLES``
-        to the provided coordinates and times. Values that are missing in the weather data are NaN.
+        The variables of ``ENVIRONMENT_VARIABLES`` are taken from the nearest grid point in time and space (see
+        ``get_weather_data``). Values that are missing in the weather data are NaN.
 
         :param lats: latitudes for the lookups.
         :type lats: array-like
@@ -208,34 +205,22 @@ class Boat(ABC):
         :rtype: EnvironmentAlongRoute
         """
         weather_data = self.get_weather_data()
-        n_coords = len(lats)
 
         if self.time_min_max == [None, None]:
             self.time_min_max = [weather_data['time'].min(), weather_data['time'].max()]
             self.lat_min_max = [weather_data['latitude'].min(), weather_data['latitude'].max()]
             self.lon_min_max = [weather_data['longitude'].min(), weather_data['longitude'].max()]
 
-        env = {}
-        for name, (source_name, height, depth, unit) in WEATHER_SOURCE_VARIABLES.items():
-            values = [self.approx_weather(weather_data[source_name], lats[i_coord], lons[i_coord], time[i_coord],
-                                          height, depth)
-                      for i_coord in range(0, n_coords)]
-            env[name] = np.array(values, dtype='float32') * u.Unit(unit)
+        points = {
+            'latitude': xr.DataArray(np.asarray(lats, dtype=float), dims='point'),
+            'longitude': xr.DataArray(np.asarray(lons, dtype=float), dims='point'),
+            'time': xr.DataArray(np.asarray(time, dtype='datetime64[ns]'), dims='point'),
+        }
+        sampled = weather_data[list(ENVIRONMENT_VARIABLES)].sel(points, method='nearest')
 
+        env = {name: sampled[name].to_numpy().astype('float32') * get_variable(name).unit
+               for name in ENVIRONMENT_VARIABLES}
         return EnvironmentAlongRoute(env).check_variables()
-
-    def approx_weather(self, var, lats, lons, time, height=None, depth=None):
-
-        # self.check_value_in_range(lats, lons, time)
-
-        ship_var = var.sel(latitude=lats, longitude=lons, time=time, method='nearest', drop=False)
-        if height:
-            ship_var = ship_var.sel(height_above_ground=height, method='nearest', drop=False)
-        if depth:
-            ship_var = ship_var.sel(depth=depth, method='nearest', drop=False)
-        ship_var = ship_var.to_numpy()
-
-        return ship_var
 
     def load_data(self):
         """Optional hook to (re)load vessel-specific data.

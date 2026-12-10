@@ -1,10 +1,12 @@
 """
-Mappings from source variables to the canonical variables of the variable catalogue.
+Mappings from source variables to the canonical variables of a target catalogue.
 
-A mapping describes how one data source (or one dataset of a source) expresses the catalogue variables: the source
+A mapping describes how one data source (or one dataset of a source) expresses the target variables: the source
 variable names, the vertical level to select, the unit if the file does not state it correctly, packed encodings and
-sign conventions. Mappings are YAML files; their schema is defined here and checked against the variable catalogue
-when a mapping is loaded.
+sign conventions. Mappings are YAML files; their schema is defined here. The schema is checked when a mapping is
+loaded; whether a mapping fits a target catalogue (e.g. the WRT variable catalogue) is checked by ``check_mapping``.
+This module does not depend on the WRT variable catalogue, so it can be moved to maridatadownloader (see
+``weather_refactoring/weather_data_package_split.md``).
 
 Mappings for the built-in sources are part of the package (``environmental_data/mappings``). Users can provide a
 mapping for their own data file as ``<data file stem>.mapping.yaml`` next to the data file.
@@ -13,13 +15,12 @@ import logging
 import warnings
 from importlib import resources
 from pathlib import Path
-from typing import Literal, Optional, Union
+from typing import Any, Literal, Mapping, Optional, Union
 
 import yaml
 from astropy import units as u
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 
 logger = logging.getLogger('WRT.environmental_data')
@@ -74,9 +75,9 @@ def parse_source_unit(unit_string: str) -> u.UnitBase:
 
 class VariableMapping(BaseModel):
     """
-    How one source variable is mapped to a catalogue variable.
+    How one source variable is mapped to a target variable.
 
-    :param to: canonical name of the catalogue variable
+    :param to: canonical name of the target variable
     :param units: unit of the source variable; overrides the ``units`` attribute of the file
     :param select: dimensions to reduce, e.g. the vertical level ``{'depth': 0.5}``; the nearest value is selected
     :param scale: factor for packed or unusual encodings, applied before the unit conversion
@@ -107,13 +108,13 @@ class CoordsMapping(BaseModel):
 
 class SourceMapping(BaseModel):
     """
-    Mapping of one data source to the variable catalogue.
+    Mapping of one data source to canonical variables.
 
     :param description: free text, e.g. the source and dataset
     :param source: name of the maridatadownloader downloader (informational, used by the download provider)
     :param dataset_id: dataset id of the source (informational, used by the download provider)
     :param coords: coordinates of the source
-    :param variables: source variable name → mapping to a catalogue variable
+    :param variables: source variable name → mapping to a target variable
     """
     model_config = ConfigDict(extra='forbid')
 
@@ -124,22 +125,17 @@ class SourceMapping(BaseModel):
     variables: dict[str, VariableMapping]
 
     @model_validator(mode='after')
-    def _check_against_catalogue(self):
-        catalogue = variable_catalogue()
+    def _check_structure(self):
         targets = set()
         for source_name, entry in self.variables.items():
-            if entry.to not in catalogue:
-                raise ValueError(f"'{source_name}': '{entry.to}' is not a canonical name of the variable catalogue")
             if entry.to in targets:
                 raise ValueError(f"'{entry.to}' is the target of more than one source variable")
             targets.add(entry.to)
-            spec = catalogue[entry.to]
             if entry.units is not None:
-                unit = parse_source_unit(entry.units)
-                if not unit.is_equivalent(spec.unit, u.temperature()):
-                    raise ValueError(f"'{source_name}': unit '{entry.units}' cannot be converted to '{spec.unit}'")
-            if entry.positive is not None and spec.positive is None:
-                raise ValueError(f"'{source_name}': 'positive' is only allowed for vertical quantities")
+                try:
+                    parse_source_unit(entry.units)
+                except WRTEnvironmentalDataError as err:
+                    raise ValueError(f"'{source_name}': {err.detail}")
         return self
 
     def source_name(self, canonical_name: str) -> Optional[str]:
@@ -148,6 +144,34 @@ class SourceMapping(BaseModel):
             if entry.to == canonical_name:
                 return source_name
         return None
+
+
+def check_mapping(mapping: SourceMapping, target: Mapping[str, Any], origin: str = 'mapping') -> SourceMapping:
+    """
+    Check that a mapping fits a target catalogue.
+
+    :param mapping: mapping to check
+    :type mapping: SourceMapping
+    :param target: canonical name → description of the target variable with the attributes ``unit``
+        (astropy unit) and ``positive`` (``'up'``, ``'down'`` or None), e.g. the WRT variable catalogue
+    :type target: Mapping
+    :param origin: name of the mapping for error messages
+    :type origin: str
+    :return: the mapping
+    :rtype: SourceMapping
+    :raises WRTEnvironmentalDataError: if a target variable is unknown, a unit cannot be converted or ``positive``
+        is given for a variable that is not a vertical quantity
+    """
+    for source_name, entry in mapping.variables.items():
+        label = f"Mapping '{origin}', '{source_name}'"
+        if entry.to not in target:
+            raise WRTEnvironmentalDataError(f"{label}: '{entry.to}' is not a canonical name of the target catalogue")
+        spec = target[entry.to]
+        if entry.units is not None and not parse_source_unit(entry.units).is_equivalent(spec.unit, u.temperature()):
+            raise WRTEnvironmentalDataError(f"{label}: unit '{entry.units}' cannot be converted to '{spec.unit}'")
+        if entry.positive is not None and spec.positive is None:
+            raise WRTEnvironmentalDataError(f"{label}: 'positive' is only allowed for vertical quantities")
+    return mapping
 
 
 def parse_mapping(raw: dict, origin: str) -> SourceMapping:
@@ -205,6 +229,52 @@ def builtin_mapping(name: str) -> SourceMapping:
     return parse_mapping(yaml.safe_load(text) or {}, name)
 
 
+def merge_mappings(mappings, description: Optional[str] = None) -> SourceMapping:
+    """
+    Combine the mappings of several sources into one, e.g. for a file that contains the data of several sources.
+
+    :param mappings: mappings to combine
+    :type mappings: iterable of SourceMapping
+    :param description: description of the combined mapping
+    :type description: str or None
+    :return: mapping with the variables and coordinate renamings of all mappings
+    :rtype: SourceMapping
+    :raises WRTEnvironmentalDataError: if a source variable or coordinate is mapped differently, or a canonical
+        variable is the target of more than one source variable
+    """
+    variables = {}
+    rename = {}
+    for mapping in mappings:
+        for source_name, entry in mapping.variables.items():
+            if source_name in variables and variables[source_name] != entry:
+                raise WRTEnvironmentalDataError(f"Source variable '{source_name}' is mapped differently")
+            variables[source_name] = entry
+        for old, new in mapping.coords.rename.items():
+            if rename.get(old, new) != new:
+                raise WRTEnvironmentalDataError(f"Coordinate '{old}' is renamed differently")
+            rename[old] = new
+    raw = {'description': description, 'coords': {'rename': rename},
+           'variables': {name: entry.model_dump() for name, entry in variables.items()}}
+    return parse_mapping(raw, description or 'merged mapping')
+
+
+def write_mapping(mapping: SourceMapping, path) -> Path:
+    """
+    Write a mapping as YAML file (only values that differ from the defaults).
+
+    :param mapping: mapping to write
+    :type mapping: SourceMapping
+    :param path: path of the YAML file
+    :type path: str or pathlib.Path
+    :return: path of the file
+    :rtype: pathlib.Path
+    """
+    path = Path(path)
+    content = mapping.model_dump(exclude_defaults=True)
+    path.write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding='utf-8')
+    return path
+
+
 def mapping_path_for_file(data_path) -> Path:
     """Return the path of the user mapping that belongs to a data file: ``<stem>.mapping.yaml`` in the same folder."""
     data_path = Path(data_path)
@@ -232,7 +302,7 @@ def mapping_for_file(data_path) -> SourceMapping:
     """
     mapping_path = mapping_path_for_file(data_path)
     if mapping_path.exists():
-        logger.info(f"Using mapping '{mapping_path}' for '{data_path}'")
+        logger.debug(f"Using mapping '{mapping_path}' for '{data_path}'")
         return load_mapping(mapping_path)
 
     # --- DEPRECATED: legacy fallback (see LEGACY_MAPPING) ---
