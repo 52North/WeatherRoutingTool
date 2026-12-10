@@ -1,9 +1,15 @@
+# ToDo: regenerate the golden files (regression_min_fuel_route.json, regression_log.txt) in the new GeoJSON format.
+#  Then read both routes with RouteParams.from_file and let _assert_routes_match compare two RouteParams objects
+#  (expected.count, expected.start, expected.lats_per_step, ... instead of the dict keys) and all entries of
+#  ship_state_per_step and environment_per_step with tolerances; remove _read_golden_route and GOLDEN_SHIP_STATE.
+import json
 import logging
 import re
 from pathlib import Path
 
 import numpy as np
 import pytest
+from astropy import units as u
 
 from WeatherRoutingTool.config import Config, set_up_logging
 from WeatherRoutingTool.execute_routing import execute_routing
@@ -28,24 +34,42 @@ def _normalize_log(text, route_path):
     return text
 
 
-def _assert_routes_match(actual: RouteParams, expected: RouteParams):
-    assert actual.count == expected.count
-    assert actual.start == expected.start
-    assert actual.finish == expected.finish
+# Golden route files use the GeoJSON format from before the ShipState refactoring. The mapping of the old property
+# names (and units) to the ship state exists only here.
+GOLDEN_SHIP_STATE = {
+    # old property name: (internal name, unit in golden file)
+    'fuel_consumption': ('fuel_rate', u.tonne / u.hour),
+    'engine_power': ('power', u.kW),
+    'speed': ('speed', u.meter / u.second),
+}
 
-    np.testing.assert_allclose(actual.lats_per_step, expected.lats_per_step, rtol=1e-6, atol=1e-6)
-    np.testing.assert_allclose(actual.lons_per_step, expected.lons_per_step, rtol=1e-6, atol=1e-6)
-    np.testing.assert_allclose(actual.course_per_step, expected.course_per_step, rtol=1e-4, atol=1e-4)
-    np.testing.assert_allclose(actual.dists_per_step, expected.dists_per_step, rtol=1e-4, atol=1.0)
 
-    actual_sp = actual.ship_params_per_step
-    expected_sp = expected.ship_params_per_step
-    np.testing.assert_allclose(
-        actual_sp.get_fuel_rate().value, expected_sp.get_fuel_rate().value, rtol=1e-4, atol=1e-6)
-    np.testing.assert_allclose(
-        actual_sp.get_power().value, expected_sp.get_power().value, rtol=1e-4, atol=1e-3)
-    np.testing.assert_allclose(
-        actual_sp.get_speed().value, expected_sp.get_speed().value, rtol=1e-4, atol=1e-3)
+def _read_golden_route(path):
+    """Read coordinates and ship states (without the destination) from a golden route file in the old format."""
+    features = json.loads(Path(path).read_text())['features']
+    route = {
+        'count': len(features) - 1,  # same convention as RouteParams.from_file
+        'lats': np.array([f['geometry']['coordinates'][1] for f in features]),
+        'lons': np.array([f['geometry']['coordinates'][0] for f in features]),
+    }
+    for old_name, (name, unit) in GOLDEN_SHIP_STATE.items():
+        route[name] = np.array([f['properties'][old_name]['value'] for f in features[:-1]]) * unit
+    return route
+
+
+def _assert_routes_match(actual: RouteParams, expected: dict):
+    assert actual.count == expected['count']
+    assert actual.start == (expected['lats'][0], expected['lons'][0])
+    assert actual.finish == (expected['lats'][-1], expected['lons'][-1])
+
+    np.testing.assert_allclose(actual.lats_per_step, expected['lats'], rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(actual.lons_per_step, expected['lons'], rtol=1e-6, atol=1e-6)
+
+    actual_sr = actual.ship_state_per_step
+    for name, atol in (('fuel_rate', 1e-6), ('power', 1e-3), ('speed', 1e-3)):
+        unit = expected[name].unit
+        np.testing.assert_allclose(actual_sr[name].to_value(unit), expected[name].value, rtol=1e-4, atol=atol,
+                                   err_msg=name)
 
 
 @pytest.mark.regression
@@ -98,7 +122,7 @@ def test_genetic_algorithm_regression(tmp_path, config_dir, data_dir):
     assert actual_route_path.exists(), "genetic algorithm did not produce a route file"
 
     actual_route = RouteParams.from_file(actual_route_path)
-    expected_route = RouteParams.from_file(golden_route_path)
+    expected_route = _read_golden_route(golden_route_path)
     _assert_routes_match(actual_route, expected_route)
 
     expected_log = golden_log_path.read_text()

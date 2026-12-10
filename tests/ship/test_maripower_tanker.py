@@ -119,28 +119,17 @@ class TestMariPowerTanker:
 
         pol = maripower_tanker
         ship_params = pol.extract_params_from_netCDF(ds)
-        power_test = ship_params.get_power()
-        rpm_test = ship_params.get_rpm()
-        fuel_test = ship_params.get_fuel_rate()
-        rcalm_test = ship_params.get_rcalm()
-        rwind_test = ship_params.get_rwind()
-        rshallow_test = ship_params.get_rshallow()
-        rwaves_test = ship_params.get_rwaves()
-        rroughness_test = ship_params.get_rroughness()
-        wave_height_test = ship_params.get_wave_height()
-        wave_direction_test = ship_params.get_wave_direction()
-        wave_period_test = ship_params.get_wave_period()
-        u_currents_test = ship_params.get_u_currents()
-        v_currents_test = ship_params.get_v_currents()
-        u_wind_speed_test = ship_params.get_u_wind_speed()
-        v_wind_speed_test = ship_params.get_v_wind_speed()
-        pressure_test = ship_params.get_pressure()
-        air_temperature_test = ship_params.get_air_temperature()
-        salinity_test = ship_params.get_salinity()
-        water_temperature_test = ship_params.get_water_temperature()
-        status_test = ship_params.get_status()
-        message_test = ship_params.get_message()
-        speed_test = ship_params.get_speed()
+        power_test = ship_params['power']
+        rpm_test = ship_params['rpm']
+        fuel_test = ship_params['fuel_rate']
+        rcalm_test = ship_params['r_calm']
+        rwind_test = ship_params['r_wind']
+        rshallow_test = ship_params['r_shallow']
+        rwaves_test = ship_params['r_waves']
+        rroughness_test = ship_params['r_roughness']
+        status_test = ship_params['status']
+        message_test = ship_params['message']
+        speed_test = ship_params['speed']
 
         power_ref = np.array([1, 4, 3.4, 5.3, 2.1, 6, 1., 5.1]) * u.Watt
         rpm_ref = np.array([10, 14, 11, 15, 20, 60, 15, 5]) * 1 / u.minute
@@ -151,17 +140,6 @@ class TestMariPowerTanker:
         rwaves_ref = np.array([5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9]) * u.newton
         rroughness_ref = np.array([6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9]) * u.newton
         speed_ref = np.array([6.02, 6.03, 6.04, 6.05, 6.06, 6.07, 6.08, 6.09]) * u.meter / u.second
-        wave_height_ref = -99
-        wave_direction_ref = -99
-        wave_period_ref = -99
-        u_currents_ref = -99
-        v_currents_ref = -99
-        u_wind_speed_ref = -99
-        v_wind_speed_ref = -99
-        pressure_ref = -99
-        air_temperature_ref = -99
-        salinity_ref = -99
-        water_temperature_ref = -99
         status_ref = np.array([1, 2, 2, 3, 3, 2, 1, 3])
         message_ref = np.array(['OK', 'OK', 'OK', 'ERROR', 'ERROR', 'OK', 'ERROR', 'ERROR'])
 
@@ -176,17 +154,6 @@ class TestMariPowerTanker:
         assert np.array_equal(rshallow_test, rshallow_ref)
         assert np.array_equal(rwaves_test, rwaves_ref)
         assert np.array_equal(rroughness_test, rroughness_ref)
-        assert np.array_equal(wave_height_test, wave_height_ref)
-        assert np.array_equal(wave_direction_test, wave_direction_ref)
-        assert np.array_equal(wave_period_test, wave_period_ref)
-        assert np.array_equal(u_currents_test, u_currents_ref)
-        assert np.array_equal(v_currents_test, v_currents_ref)
-        assert np.array_equal(u_wind_speed_test, u_wind_speed_ref)
-        assert np.array_equal(v_wind_speed_test, v_wind_speed_ref)
-        assert np.array_equal(pressure_test, pressure_ref)
-        assert np.array_equal(air_temperature_test, air_temperature_ref)
-        assert np.array_equal(salinity_test, salinity_ref)
-        assert np.array_equal(water_temperature_test, water_temperature_ref)
         assert np.array_equal(status_test, status_ref)
         assert np.array_equal(message_test, message_ref)
         assert np.array_equal(speed_test, speed_ref)
@@ -334,9 +301,8 @@ class TestMariPowerTanker:
 
         waypoint_dict = RouteParams.get_per_waypoint_coords(route_lons, route_lats, start_time, bs)
 
-        ship_params = pol.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                              waypoint_dict['start_lons'], waypoint_dict['start_times'], bs)
-        ship_params.print()
+        ship_params, env = pol.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                                   waypoint_dict['start_lons'], waypoint_dict['start_times'], bs)
 
         ds = xr.open_dataset(pol.courses_path)
         test_lat_start = ds.lat
@@ -382,9 +348,9 @@ class TestMariPowerTanker:
         pol = maripower_tanker
         pol.use_depth_data = False
 
-        ship_params = pol.get_ship_parameters(courses, lats, lons, time, bs, True)
-        power = ship_params.get_power()
-        rwind = ship_params.get_rwind()
+        ship_params, env = pol.get_ship_parameters(courses, lats, lons, time, bs, True)
+        power = ship_params['power']
+        rwind = ship_params['r_wind']
 
         fig, axes = plt.subplots(1, 2, subplot_kw={'projection': 'polar'})
 
@@ -463,13 +429,14 @@ class TestMariPowerTanker:
         pol_maripower.set_ship_property('WaveForcesFactor', 0)
 
         pol_maripower.use_depth_data = False
-        ship_params_maripower = pol_maripower.get_ship_parameters(courses, lats, lons, time, bs, True)
-        rwind_maripower = ship_params_maripower.get_rwind()
-        P_maripower = ship_params_maripower.get_power()
+        ship_params_maripower, env_maripower = pol_maripower.get_ship_parameters(
+            courses, lats, lons, time, bs, True)
+        rwind_maripower = ship_params_maripower['r_wind']
+        P_maripower = ship_params_maripower['power']
 
-        ship_params_simple = direct_power_boat_manual.get_ship_parameters(courses, lats, lons, time, bs)
-        r_wind_simple = ship_params_simple.get_rwind()
-        P_simple = ship_params_simple.get_power()
+        ship_params_simple, env_simple = direct_power_boat_manual.get_ship_parameters(courses, lats, lons, time, bs)
+        r_wind_simple = ship_params_simple['r_wind']
+        P_simple = ship_params_simple['power']
 
         fig, axes = plt.subplots(1, 2, subplot_kw={'projection': 'polar'})
 

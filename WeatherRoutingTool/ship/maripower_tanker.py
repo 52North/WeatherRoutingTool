@@ -12,7 +12,6 @@ from astropy import units as u
 import WeatherRoutingTool.utils.formatting as form
 import WeatherRoutingTool.utils.unit_conversion as units
 from WeatherRoutingTool.ship.ship import Boat
-from WeatherRoutingTool.ship.shipparams import ShipParams
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTFuelConsumptionError
 
@@ -269,39 +268,28 @@ class MariPowerTanker(Boat):
         message = ds['Message'].to_numpy().flatten()
         speed = ds['speed'].to_numpy().flatten() * u.meter / u.second
 
-        ship_params = ShipParams(
-            fuel_rate=fuel,
-            power=power,
-            rpm=rpm,
-            speed=speed,
-            r_wind=r_wind,
-            r_calm=r_calm,
-            r_waves=r_waves,
-            r_shallow=r_shallow,
-            r_roughness=r_roughness,
-            wave_height=-99,
-            wave_direction=-99,
-            wave_period=-99,
-            u_currents=-99,
-            v_currents=-99,
-            u_wind_speed=-99,
-            v_wind_speed=-99,
-            pressure=-99,
-            air_temperature=-99,
-            salinity=-99,
-            water_temperature=-99,
-            status=status,
-            message=message
-        )
+        ship_state = self.make_ship_state({
+            'fuel_rate': fuel,
+            'speed': speed,
+            'power': power,
+            'rpm': rpm,
+            'r_wind': r_wind,
+            'r_calm': r_calm,
+            'r_waves': r_waves,
+            'r_shallow': r_shallow,
+            'r_roughness': r_roughness,
+            'status': status,
+            'message': message,
+        })
 
         if (debug):
             form.print_step('Dataset with fuel' + str(ds), 1)
             form.print_step('original shape power' + str(power.shape), 1)
-            form.print_step('flattened shape power' + str(ship_params.get_power().shape), 1)
-            form.print_step('power result' + str(ship_params.get_power()))
+            form.print_step('flattened shape power' + str(ship_state['power'].shape), 1)
+            form.print_step('power result' + str(ship_state['power']))
 
         ds.close()
-        return ship_params
+        return ship_state
 
     ##
     # Passes paths for 'courses netCDF' and 'environmental data netCDF' to mariPower and request estimation of power
@@ -335,8 +323,12 @@ class MariPowerTanker(Boat):
         # ds = self.get_fuel_netCDF_loop()
         # ds = self.get_fuel_netCDF_dummy(ds, courses, wind)
         ds = self.get_fuel_netCDF()
-        ship_params = self.extract_params_from_netCDF(ds)
-        ship_params = self.evaluate_weather(ship_params, lats, lons, time)
+        ship_state = self.extract_params_from_netCDF(ds)
+        env = self.evaluate_weather(lats, lons, time)
         ds.close()
 
-        return ship_params
+        return ship_state, env
+
+    def provided_outputs(self):
+        return ['fuel_rate', 'speed', 'power', 'rpm', 'r_wind', 'r_calm', 'r_waves', 'r_shallow', 'r_roughness',
+                'status', 'message']

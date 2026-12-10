@@ -1,0 +1,53 @@
+# Output catalogue: results that consumption models can provide.
+#
+# Every entry defines
+#   unit:     unit used inside the WRT (astropy unit string); omitted for codes and text
+#   kind:     float (default), int or str
+#   output:   name and unit in route files (GeoJSON)
+#   references: optional, informative mapping to established vocabularies; only exact matches are listed
+#     cf_standard_name: CF standard name (https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html)
+#     ittc_symbol:      symbol of the ITTC Symbols and Terminology List (https://ittc.info/media/12040/structured-list_2024_l.pdf)
+#     signalk_path:     path of the Signal K data model (https://signalk.org/specification/)
+#
+# Consumption models declare the outputs they provide with Boat.provided_outputs().
+
+# All outputs are optional: models provide those they compute. Algorithms that need an output check for it
+# (e.g. the isofuel algorithm and the fuel objective of the genetic algorithm need fuel_rate).
+fuel_rate:
+  unit: kg / s
+  output: {name: fuel_consumption, unit: t / h}
+speed:
+  unit: m / s
+  output: {name: speed, unit: m / s}
+status:
+  kind: int
+  output: {name: status}
+message:
+  kind: str
+  output: {name: message}
+power:
+  unit: W
+  output: {name: engine_power, unit: kW}
+  references: {ittc_symbol: P_B}  # brake power
+rpm:
+  unit: 1 / min
+  output: {name: propeller_revolution, unit: 1 / min}
+  references: {ittc_symbol: n, signalk_path: propulsion.*.revolutions}
+r_calm:
+  unit: N
+  output: {name: calm_resistance, unit: N}
+  references: {ittc_symbol: R_T}  # total resistance in calm water
+r_wind:
+  unit: N
+  output: {name: wind_resistance, unit: N}
+  references: {ittc_symbol: R_AA}  # air resistance
+r_waves:
+  unit: N
+  output: {name: wave_resistance, unit: N}
+  references: {ittc_symbol: R_AW}  # added resistance in waves
+r_shallow:
+  unit: N
+  output: {name: shallow_water_resistance, unit: N}
+r_roughness:
+  unit: N
+  output: {name: hull_roughness_resistance, unit: N}

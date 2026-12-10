@@ -27,3 +27,6 @@ dependencies = { file = ["requirements.txt"] }
 
 [tool.setuptools.packages.find]
 include = ["WeatherRoutingTool*"]
+
+[tool.setuptools.package-data]
+WeatherRoutingTool = ["**/*.yaml"]

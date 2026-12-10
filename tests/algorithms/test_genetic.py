@@ -8,6 +8,7 @@ import numpy as np
 import matplotlib.pyplot as pyplot
 import pytest
 from astropy import units as u
+from geovectorslib import geod
 
 import WeatherRoutingTool.algorithms.genetic.utils as utils
 import WeatherRoutingTool.utils.graphics as graphics
@@ -495,3 +496,35 @@ def test_twopoint_crossover_speed(plt, isofuel_single_route_config, constraint_l
 
     pyplot.tight_layout()
     plt.saveas = "test_twopoint_crossover_speed.png"
+
+
+def _geojson_feature(lat, lon, time, speed=None):
+    properties = {'time': time}
+    if speed is not None:
+        properties['speed'] = speed
+    return {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [lon, lat]}, 'properties': properties}
+
+
+def test_route_from_geojson_with_speed():
+    '''Test that the speed is read from the route file and converted to m/s; the last speed is a placeholder.'''
+    dt = {'features': [
+        _geojson_feature(54., 10., '2025-04-01 12:00:00', {'value': 18., 'unit': 'km / h'}),
+        _geojson_feature(54.5, 10.5, '2025-04-01 13:00:00', {'value': 6., 'unit': 'm / s'}),
+        _geojson_feature(55., 11., '2025-04-01 14:00:00', {'value': None, 'unit': 'm / s'}),
+    ]}
+    route = utils.route_from_geojson(dt)
+    assert route.shape == (3, 3)
+    np.testing.assert_allclose(route[:, :2], [[54., 10.], [54.5, 10.5], [55., 11.]])
+    np.testing.assert_allclose(route[:, 2], [5., 6., -99.])
+
+
+def test_route_from_geojson_without_speed():
+    '''Test that the speed is derived from distance and time if the route file contains no speed.'''
+    dt = {'features': [
+        _geojson_feature(54., 10., '2025-04-01 12:00:00'),
+        _geojson_feature(54.5, 10.5, '2025-04-01 13:00:00'),
+        _geojson_feature(55., 11., '2025-04-01 15:00:00'),
+    ]}
+    route = utils.route_from_geojson(dt)
+    dists = geod.inverse([54., 54.5], [10., 10.5], [54.5, 55.], [10.5, 11.])['s12']
+    np.testing.assert_allclose(route[:, 2], [dists[0] / 3600., dists[1] / 7200., -99.])

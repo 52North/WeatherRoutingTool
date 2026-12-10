@@ -129,6 +129,8 @@ The following lists contain information on each variable which can be set. The c
 +----------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | BOAT_PROPULSION_EFFICIENCY       | propulsion efficiency coefficient in ideal conditions (default: 0.63)                                                                                                                                                                                                                                                                                           |
 +----------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| BOAT_FUEL_TYPE                   | fuel type of the IMO DCS, written to route files: HFO, LFO, MDO, MGO, LNG, LPG_PROPANE, LPG_BUTANE, ETHANE, METHANOL or ETHANOL (default: HFO)                                                                                                                                                                                                                  |
++----------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | BOAT_FACTOR_CALM_WATER           | multiplication factor for the calm water resistance model of maripower (default: 1)                                                                                                                                                                                                                                                                             |
 +----------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | BOAT_FACTOR_WAVE_FORCES          | multiplication factor for added resistance in waves model of maripower (default: 1)                                                                                                                                                                                                                                                                             |
@@ -321,29 +323,29 @@ can not be used.
 Output data
 -----------
 
-The characteristics of the most optimal route(s) that has been/have been found by the routing algorithm are written to a json file. Thereby, a route is a collection of individual route segments for which the ship is assumed to travel under constant environmental conditions as well as constant ship parameters. The characteristics of a route segment are always tied to the starting coordinates of the route segment when written to json file. Therefore, all parameters but time and coordinates are set to arbitrary values (-99) for the last entry in the output file. The following parameters are written to file:
+The characteristics of the most optimal route(s) that has been/have been found by the routing algorithm are written to a GeoJSON file. Thereby, a route is a collection of individual route segments for which the ship is assumed to travel under constant environmental conditions as well as constant ship parameters. The characteristics of a route segment are always tied to the starting coordinates of the route segment when written to json file. Therefore, all values but time and coordinates are null for the last entry in the output file. Every point is written as feature with the following properties:
 
 - coordinates; format: [lon, lat]
 - time; format: 'yyyy-mm-dd hh:mm:ss'
-- speed (m/s)
-- engine power (kW)
-- fuel consumption (mt/h)
-- fuel type 
-- propeller revolution (Hz)
-- calm water resistance (N)
-- wind resistance (N)
-- wave resistance (N)
-- shallow water resistance (N)
-- hull roughness resistance (N)
-- status; potential status code for validity of hydrodynamic modelling 
-- wave height (m)
-- wave direction (radian)
-- wave period (s)
-- u component of ocean currents (m/s)
-- v component of ocean currents (m/s)
-- u component of wind speed (m/s)
-- v component of wind speed (m/s)
-- air pressure (Pa)
-- air temperature (°C)
-- water temperature (°C)
-- salinity 
+- fuel type
+- the outputs of the consumption model, with names and units from the output catalogue (``WeatherRoutingTool/ship/output_catalogue.yaml``). Only outputs that the consumption model provides are written:
+
+  - speed (m/s, always provided)
+  - fuel_consumption (t/h, always provided)
+  - engine_power (kW)
+  - propeller_revolution (1/min)
+  - calm_resistance, wind_resistance, wave_resistance, shallow_water_resistance, hull_roughness_resistance (N)
+  - status; potential status code for validity of hydrodynamic modelling
+  - message
+  - model-specific outputs of consumption models from plugins
+
+- the environmental values along the route, with canonical names (based on CF standard names) and units from the variable catalogue (``WeatherRoutingTool/environmental_data/catalogue.yaml``), e.g. ``sea_surface_wave_significant_height`` (m), ``sea_surface_wave_from_direction`` (degree), ``eastward_wind`` (m/s) or ``sea_water_temperature`` (°C). Only variables that the consumption model has sampled are written.
+
+Values are written as ``{"value": ..., "unit": ...}`` (units as astropy unit strings); missing values are null. Example:
+
+.. code-block:: json
+
+    {
+        "sea_surface_wave_significant_height": {"value": 2.1, "unit": "m"},
+        "engine_power": {"value": 6400.0, "unit": "kW"}
+    }

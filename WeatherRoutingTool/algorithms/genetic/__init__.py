@@ -99,6 +99,9 @@ class Genetic(RoutingAlg):
             logger.info('Fixing random seed for genetic algorithm.')
             seed = self.config.GENETIC_RANDOM_SEED
 
+        if "fuel_consumption" in self.objectives:
+            boat.require_outputs(['fuel_rate'], 'the fuel consumption objective of the genetic algorithm')
+
         # inputs
         problem = RoutingProblem(
             departure_time=self.departure_time,
@@ -238,6 +241,7 @@ class Genetic(RoutingAlg):
         fuel_dict = problem.get_power(best_route)
         fuel = fuel_dict["fuel_sum"]
         ship_params = fuel_dict["shipparams"]
+        environment = fuel_dict["environment"]
         logger.info(f"Best fuel: {fuel}")
 
         if self.figure_path is not None:
@@ -254,7 +258,7 @@ class Genetic(RoutingAlg):
         lats = best_route[:, 0]
         lons = best_route[:, 1]
         npoints = lats.size - 1
-        speed = ship_params.get_speed()
+        speed = fuel_dict["speed"]
 
         waypoint_coords = RouteParams.get_per_waypoint_coords(
             route_lons=lons,
@@ -285,7 +289,8 @@ class Genetic(RoutingAlg):
             course_per_step=courses[-1],
             dists_per_step=dists[-1],
             starttime_per_step=start_times,
-            ship_params_per_step=ship_params, )
+            ship_state_per_step=ship_params,
+            environment_per_step=environment, )
 
         self.check_destination()
         self.check_positive_power()

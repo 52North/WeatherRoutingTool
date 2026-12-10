@@ -2,24 +2,19 @@ import json
 import logging
 import math
 from copy import deepcopy
-from datetime import timedelta
 from hashlib import sha256
 from typing import TypedDict
 
-import numpy as np
-from astropy import units as u
 from geographiclib.geodesic import Geodesic
 from geographiclib.geodesicline import GeodesicLine
-from geovectorslib.geod import inverse
 from global_land_mask import is_land as is_land_global_land_mask
 from shapely import line_interpolate_point, LineString
 
-from WeatherRoutingTool.algorithms.data_utils import get_speed_from_arrival_time
 from WeatherRoutingTool.algorithms.routingalg import RoutingAlg
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.weather import WeatherCommunicator
 
 logger = logging.getLogger("WRT.gcrslider")
@@ -105,7 +100,15 @@ class GcrSliderAlgorithm(RoutingAlg):
                 del points_copy[list(points_copy.keys())[0]]
         return clusters
 
-    def execute(self) -> RouteParams:
+    def execute(self, fuel_type=None) -> RouteParams:
+        """
+        Find the route.
+
+        :param fuel_type: fuel type of the boat, stored in the meta data of the ship state
+        :type fuel_type: str or None
+        :return: route; the consumption model is not evaluated, so the ship state contains only the speed
+        :rtype: RouteParams
+        """
         self.sequence_id = 0
         self.found_id = 0
         self.points = {
@@ -149,46 +152,12 @@ class GcrSliderAlgorithm(RoutingAlg):
             point_sequence = self.interpolate_equal_distance(point_sequence)
         lats, lons = list(zip(*point_sequence))
 
-        if self.boat_speed is not None:
-            boat_speed_arr = self.boat_speed * np.ones(len(point_sequence) - 1)
-        else:
-            bs = get_speed_from_arrival_time(
-                lons=np.array(lons),
-                lats=np.array(lats),
-                departure_time=self.departure_time,
-                arrival_time=self.arrival_time,
-            )
-            boat_speed_arr = np.full(len(point_sequence) - 1, bs.value) * bs.unit
+        boat_speed_arr, distances, start_times = self.get_constant_speed_timing(lats, lons)
 
-        distances = inverse(lats[:-1], lons[:-1], lats[1:], lons[1:])['s12'] * u.meter
-        times_per_step = distances / boat_speed_arr
-        start_times = ([self.departure_time] +
-                       [self.departure_time+timedelta(seconds=t.value) for t in np.cumsum(times_per_step)])
-
-        ship_params = ShipParams(
-            speed=boat_speed_arr,
-            fuel_rate=np.zeros(len(point_sequence) - 1) * u.kg / u.second,
-            power=np.zeros(len(point_sequence) - 1) * u.Watt,
-            rpm=np.zeros(len(point_sequence) - 1) * 1 / u.minute,
-            r_calm=np.zeros(len(point_sequence) - 1) * u.newton,
-            r_wind=np.zeros(len(point_sequence) - 1) * u.newton,
-            r_waves=np.zeros(len(point_sequence) - 1) * u.newton,
-            r_shallow=np.zeros(len(point_sequence) - 1) * u.newton,
-            r_roughness=np.zeros(len(point_sequence) - 1) * u.newton,
-            wave_height=np.zeros(len(point_sequence) - 1) * u.meter,
-            wave_direction=np.zeros(len(point_sequence) - 1) * u.radian,
-            wave_period=np.zeros(len(point_sequence) - 1) * u.second,
-            u_currents=np.zeros(len(point_sequence) - 1) * u.meter / u.second,
-            v_currents=np.zeros(len(point_sequence) - 1) * u.meter / u.second,
-            u_wind_speed=np.zeros(len(point_sequence) - 1) * u.meter / u.second,
-            v_wind_speed=np.zeros(len(point_sequence) - 1) * u.meter / u.second,
-            pressure=np.zeros(len(point_sequence) - 1) * u.kg / u.meter / u.second ** 2,
-            air_temperature=np.zeros(len(point_sequence) - 1) * u.deg_C,
-            salinity=np.zeros(len(point_sequence) - 1) * u.dimensionless_unscaled,
-            water_temperature=np.zeros(len(point_sequence) - 1) * u.deg_C,
-            status=np.zeros(len(point_sequence) - 1),
-            message=np.array([""] * (len(point_sequence) - 1))
-        )
+        # the consumption model is not evaluated
+        ship_params = ShipState({
+            'speed': boat_speed_arr,
+        }, meta={'fuel_type': fuel_type})
 
         route = RouteParams(
             count=len(point_sequence) - 2,
@@ -202,13 +171,13 @@ class GcrSliderAlgorithm(RoutingAlg):
             course_per_step=0,
             dists_per_step=distances,
             starttime_per_step=start_times,
-            ship_params_per_step=ship_params,
+            ship_state_per_step=ship_params,
         )
         return route
 
     def execute_routing(self, boat: Boat, wt: WeatherCommunicator, constraints_list: ConstraintsList, verbose=False
                         ) -> RouteParams:
-        return self.execute()
+        return self.execute(fuel_type=boat.fuel_type)
 
     def has_point_on_land(
             self,

@@ -10,7 +10,7 @@ import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.algorithms.isobased import RoutingStep
 from WeatherRoutingTool.config import set_up_logging
 from WeatherRoutingTool.constraints.constraints import LandCrossing
-from WeatherRoutingTool.ship.shipparams import ShipParams
+from WeatherRoutingTool.ship.ship_state import ShipState
 
 set_up_logging()
 
@@ -199,7 +199,8 @@ def test_get_delta_variables_last_step(config_dir, isofuel_algorithm):
     isofuel_algorithm.finish = (lat_end, lon_end)
     isofuel_algorithm.finish_temp = (lat_end, lon_end)
 
-    ship_params = ShipParams.set_default_array()
+    ship_params = ShipState({'fuel_rate': np.array([[0.]]) * u.kg / u.second,
+                             'speed': np.array([[0.]]) * u.meter / u.second})
     delta_time, delta_fuel, dist = isofuel_algorithm.get_delta_variables_netCDF_last_step(ship_params, boat_speed)
 
     assert np.allclose(dist, dist_test, 0.1)
@@ -223,8 +224,9 @@ def test_define_courses_array_shapes(isobased_algorithm):
     assert isobased_algorithm.lats_per_step.shape[1] == nof_hdgs_segments + 1
     assert isobased_algorithm.dist_per_step.shape == isobased_algorithm.lats_per_step.shape
     assert isobased_algorithm.course_per_step.shape == isobased_algorithm.lats_per_step.shape
-    assert isobased_algorithm.shipparams_per_step.speed.shape == isobased_algorithm.lats_per_step.shape
-    assert isobased_algorithm.shipparams_per_step.fuel_rate.shape == isobased_algorithm.lats_per_step.shape
+    # the ship states and environmental values are filled with the first routing step (update_shipparams)
+    assert len(isobased_algorithm.shipparams_per_step) == 0
+    assert len(isobased_algorithm.environment_per_step) == 0
     assert isobased_algorithm.absolutefuel_per_step.shape == isobased_algorithm.lats_per_step.shape
 
     # checking 1D arrays
@@ -291,30 +293,11 @@ def test_pruning_select_correct_idxs(isobased_algorithm):
     isobased_algorithm.dist_per_step = np.array([isobased_algorithm.full_dist_traveled])
     isobased_algorithm.course_per_step = np.array([isobased_algorithm.routing_step.get_courses()]) * u.degree
 
-    sp = ShipParams(
-        fuel_rate=fuel_rate * u.kg / u.second,
-        power=np.full(fuel_rate.shape, 0) * u.Watt,
-        rpm=np.full(fuel_rate.shape, 0) * u.Hz,
-        speed=speed_per_step * u.meter / u.second,
-        r_calm=np.full(fuel_rate.shape, 0) * u.newton,
-        r_wind=np.full(fuel_rate.shape, 0) * u.newton,
-        r_waves=np.full(fuel_rate.shape, 0) * u.newton,
-        r_shallow=np.full(fuel_rate.shape, 0) * u.newton,
-        r_roughness=np.full(fuel_rate.shape, 0) * u.newton,
-        wave_height=np.full(fuel_rate.shape, 0) * u.meter,
-        wave_direction=np.full(fuel_rate.shape, 0) * u.radian,
-        wave_period=np.full(fuel_rate.shape, 0) * u.second,
-        u_currents=np.full(fuel_rate.shape, 0) * u.meter / u.second,
-        v_currents=np.full(fuel_rate.shape, 0) * u.meter / u.second,
-        u_wind_speed=np.full(fuel_rate.shape, 0) * u.meter / u.second,
-        v_wind_speed=np.full(fuel_rate.shape, 0) * u.meter / u.second,
-        pressure=np.full(fuel_rate.shape, 0) * u.kg / u.meter / u.second ** 2,
-        air_temperature=np.full(fuel_rate.shape, 0) * u.deg_C,
-        salinity=np.full(fuel_rate.shape, 0) * u.dimensionless_unscaled,
-        water_temperature=np.full(fuel_rate.shape, 0) * u.deg_C,
-        status=np.full(fuel_rate.shape, 0),
-        message=np.full(fuel_rate.shape, 0)
-    )
+    sp = ShipState({
+        'fuel_rate': fuel_rate * u.kg / u.second,
+        'speed': speed_per_step * u.meter / u.second,
+        'power': np.full(fuel_rate.shape, 0) * u.Watt,
+    })
     isobased_algorithm.shipparams_per_step = sp
 
     cur_course_test = np.array([16, 22, 45, 71]) * u.degree
@@ -341,8 +324,8 @@ def test_pruning_select_correct_idxs(isobased_algorithm):
 
     assert np.array_equal(cur_course_test, isobased_algorithm.course_per_step[0])
     assert np.array_equal(full_dist_test, isobased_algorithm.dist_per_step[0])
-    assert np.array_equal(full_fuel_test, isobased_algorithm.shipparams_per_step.fuel_rate[0])
-    assert np.array_equal(speed_ps_test, isobased_algorithm.shipparams_per_step.speed[0])
+    assert np.array_equal(full_fuel_test, isobased_algorithm.shipparams_per_step['fuel_rate'][0])
+    assert np.array_equal(speed_ps_test, isobased_algorithm.shipparams_per_step['speed'][0])
     assert np.array_equal(lat_test, isobased_algorithm.lats_per_step)
     assert np.array_equal(lon_test, isobased_algorithm.lons_per_step)
     assert np.array_equal(time_test, isobased_algorithm.time)
@@ -401,7 +384,7 @@ def test_find_every_route_reaching_destination_testtwobranches(isobased_algorith
     isobased_algorithm.finish = (37.53, -123.24)
     isobased_algorithm.current_last_step_dist = np.array([2, 2, 2, 0]) * u.meter
     isobased_algorithm.current_last_step_dist_to_dest = np.array([1, 1, 1, 1]) * u.meter
-    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.shipparams_per_step = ShipState()
     isobased_algorithm.absolutefuel_per_step = np.array([[1, 0, 1, 1], [1, 1, 1, 1]]) * u.kg
 
     isobased_algorithm.find_every_route_reaching_destination()
@@ -426,7 +409,7 @@ def test_find_every_route_reaching_destination_testonebranch(isobased_algorithm)
     isobased_algorithm.finish = (37.53, -123.24)
     isobased_algorithm.current_last_step_dist = np.array([2, 2, 0, 0]) * u.meter
     isobased_algorithm.current_last_step_dist_to_dest = np.array([1, 1, 1, 1]) * u.meter
-    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.shipparams_per_step = ShipState()
     isobased_algorithm.absolutefuel_per_step = np.array([[1, 0, 1, 1], [1, 1, 1, 1]]) * u.kg
 
     isobased_algorithm.find_every_route_reaching_destination()
@@ -453,33 +436,15 @@ def test_find_routes_testduplicates(isobased_algorithm):
     isobased_algorithm.finish = (37.53, -123.24)
     isobased_algorithm.current_last_step_dist = np.array([2, 2, 2, 0]) * u.meter
     isobased_algorithm.current_last_step_dist_to_dest = np.array([1, 1, 1, 1]) * u.meter
-    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
-    isobased_algorithm.shipparams_per_step.fuel_rate = np.array([[2, 2, 1, 1], [1, 1, 1, 1]]) * u.kg / u.second
+    isobased_algorithm.shipparams_per_step = ShipState({
+        'fuel_rate': np.array([[2, 2, 1, 1], [1, 1, 1, 1]]) * u.kg / u.second,
+        'speed': np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter / u.second,
+        'power': np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.Watt,
+        'status': np.array([[1, 1, 1, 1], [1, 1, 1, 1]]),
+        'message': np.array([['', '', '', ''], ['', '', '', '']], dtype=object),
+    })
     isobased_algorithm.absolutefuel_per_step = np.array([[2, 2, 1, 1], [1, 1, 1, 1]]) * u.kg
 
-    # definitions necessary only for completness
-    isobased_algorithm.shipparams_per_step.speed = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter / u.second
-    isobased_algorithm.shipparams_per_step.power = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.Watt
-    isobased_algorithm.shipparams_per_step.rpm = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.Hz
-    isobased_algorithm.shipparams_per_step.r_wind = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.newton
-    isobased_algorithm.shipparams_per_step.r_calm = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.newton
-    isobased_algorithm.shipparams_per_step.r_waves = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.newton
-    isobased_algorithm.shipparams_per_step.r_shallow = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.newton
-    isobased_algorithm.shipparams_per_step.r_roughness = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.newton
-    isobased_algorithm.shipparams_per_step.wave_height = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter
-    isobased_algorithm.shipparams_per_step.wave_direction = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.radian
-    isobased_algorithm.shipparams_per_step.wave_period = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.second
-    isobased_algorithm.shipparams_per_step.u_currents = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter / u.second
-    isobased_algorithm.shipparams_per_step.v_currents = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter / u.second
-    isobased_algorithm.shipparams_per_step.u_wind_speed = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter / u.second
-    isobased_algorithm.shipparams_per_step.v_wind_speed = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter / u.second
-    isobased_algorithm.shipparams_per_step.pressure = np.array(
-        [[0, 0, 0, 0], [0, 0, 0, 0]]) * u.kg / u.meter / u.second ** 2
-    isobased_algorithm.shipparams_per_step.air_temperature = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.deg_C
-    isobased_algorithm.shipparams_per_step.salinity = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.dimensionless_unscaled
-    isobased_algorithm.shipparams_per_step.water_temperature = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.deg_C
-    isobased_algorithm.shipparams_per_step.status = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
-    isobased_algorithm.shipparams_per_step.message = np.array([[0, 0, 0], [0, 0, 0]])
     isobased_algorithm.course_per_step = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.degree
     isobased_algorithm.dist_per_step = np.array([[0, 0, 0, 0], [0, 0, 0, 0]]) * u.meter
 

@@ -4,6 +4,14 @@ WeatherRoutingTool.utils package
 Submodules
 ----------
 
+WeatherRoutingTool.utils.catalogue module
+-----------------------------------------
+
+.. automodule:: WeatherRoutingTool.utils.catalogue
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 WeatherRoutingTool.utils.formatting module
 ------------------------------------------
 
@@ -24,6 +32,14 @@ WeatherRoutingTool.utils.maps module
 ------------------------------------
 
 .. automodule:: WeatherRoutingTool.utils.maps
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.utils.quantity\_table module
+-----------------------------------------------
+
+.. automodule:: WeatherRoutingTool.utils.quantity_table
    :members:
    :undoc-members:
    :show-inheritance:

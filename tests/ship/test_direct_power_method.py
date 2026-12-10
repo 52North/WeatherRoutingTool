@@ -9,6 +9,7 @@ from astropy import units as u
 
 import WeatherRoutingTool.utils.graphics as graphics
 
+from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTErrorCodes, WRTInternalError
@@ -328,57 +329,47 @@ class TestDPM:
         speed = np.full(6, 6) * u.meter / u.second
 
         # dummy course netCDF
-        ship_params = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed)
-        ship_params.print()
+        ship_state, env = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed)
+        assert set(ship_state.names()) == {'fuel_rate', 'speed', 'power', 'r_wind'}
 
-        for i in range(0, 6):
-            ship_params.wave_direction[i] = np.nan_to_num(ship_params.wave_direction[i])
-            wavedir_data = weather_data['VMDR'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-                                                    method='nearest', drop=False).fillna(0).to_numpy()
+        def expected(source_name, i, **sel):
+            # missing values stay NaN (no fill value)
+            values = weather_data[source_name].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
+                                                   method='nearest', drop=False)
+            if sel:
+                values = values.sel(**sel, method='nearest', drop=False)
+            return float(values.to_numpy())
 
-            ship_params.wave_height[i] = np.nan_to_num(ship_params.wave_height[i])
-            waveheight_data = weather_data['VHM0'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-                                                       method='nearest', drop=False).fillna(0).to_numpy()
-            ship_params.wave_period[i] = np.nan_to_num(ship_params.wave_period[i])
-            waveperiod_data = weather_data['VTPK'].sel(latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-                                                       method='nearest', drop=False).fillna(0).to_numpy()
+        # (canonical name, source name, selection, conversion to the catalogue unit, tolerance)
+        checks = [
+            ('sea_surface_wave_from_direction', 'VMDR', {}, 1., 0.0001),
+            ('sea_surface_wave_significant_height', 'VHM0', {}, 1., 0.0001),
+            ('sea_surface_wave_period_at_variance_spectral_density_maximum', 'VTPK', {}, 1., 0.0001),
+            ('northward_wind', 'v-component_of_wind_height_above_ground', {'height_above_ground': 10}, 1., 0.00001),
+            ('eastward_wind', 'u-component_of_wind_height_above_ground', {'height_above_ground': 10}, 1., 0.00001),
+            ('eastward_sea_water_velocity', 'utotal', {'depth': 0.5}, 1., 0.00001),
+            ('northward_sea_water_velocity', 'vtotal', {'depth': 0.5}, 1., 0.00001),
+            ('air_pressure_at_mean_sea_level', 'Pressure_reduced_to_MSL_msl', {}, 1., 0.01),
+            ('sea_water_temperature', 'thetao', {'depth': 0.5}, 1., 0.00001),
+            ('sea_water_salinity', 'so', {'depth': 0.5}, 0.001, 0.00001),
+        ]
+        for name, source_name, sel, factor, tolerance in checks:
+            expected_values = np.array([expected(source_name, i, **sel) for i in range(6)]) * factor
+            np.testing.assert_allclose(env[name].value, expected_values, rtol=0, atol=tolerance, err_msg=name)
 
-            assert abs(ship_params.wave_direction[i].value - wavedir_data) < 0.0001
-            assert abs(ship_params.wave_height[i].value - waveheight_data) < 0.0001
-            assert abs(ship_params.wave_period[i].value - waveperiod_data) < 0.0001
+        expected_air_temp = np.array([expected('Temperature_surface', i) for i in range(6)]) - 273.15
+        np.testing.assert_allclose(env['surface_temperature'].value, expected_air_temp, rtol=0, atol=0.0001)
 
-        speed_test = float(weather_data['v-component_of_wind_height_above_ground'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i], height_above_ground=10,
-            method='nearest', drop=False).to_numpy())
-        uwind_test = float(weather_data['u-component_of_wind_height_above_ground'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i], height_above_ground=10,
-            method='nearest', drop=False).to_numpy())
-        utotal_test = float(weather_data['utotal'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        vtotal_test = float(weather_data['vtotal'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        pressure_test = float(weather_data['Pressure_reduced_to_MSL_msl'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).to_numpy())
-        thetao_test = float(weather_data['thetao'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        salinity_test = float(weather_data['so'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).fillna(0).to_numpy()[0])
-        salinity_test = salinity_test * 0.001
-        air_temp_test = float(weather_data['Temperature_surface'].sel(
-            latitude=lat_test[i], longitude=lon_test[i], time=time_test[i],
-            method='nearest', drop=False).to_numpy())
-        air_temp_test = air_temp_test - 273.15
-
-        assert abs(ship_params.v_wind_speed[i].value - speed_test) < 0.00001
-        assert abs(ship_params.u_wind_speed[i].value - uwind_test) < 0.00001
-        assert abs(ship_params.u_currents[i].value - utotal_test) < 0.00001
-        assert abs(ship_params.v_currents[i].value - vtotal_test) < 0.00001
-        assert abs(ship_params.pressure[i].value - pressure_test) < 0.01
-        assert abs(ship_params.water_temperature[i].value - thetao_test) < 0.00001
-        assert abs(ship_params.salinity[i].value - salinity_test) < 0.00001
-        assert abs(ship_params.air_temperature[i].value - air_temp_test) < 0.0001
+    def test_missing_wind_is_treated_as_calm(self, direct_power_boat):
+        """Missing wind values (NaN) give no added wind resistance instead of a NaN fuel rate."""
+        courses = np.array([0, 90]) * u.degree
+        env = EnvironmentAlongRoute({
+            'eastward_wind': np.array([np.nan, 0.]) * u.meter / u.second,
+            'northward_wind': np.array([np.nan, 0.]) * u.meter / u.second,
+            'sea_surface_wave_significant_height': np.zeros(2) * u.meter,
+            'sea_surface_wave_from_direction': np.zeros(2) * u.degree,
+            'sea_surface_wave_period_at_variance_spectral_density_maximum': np.zeros(2) * u.second,
+        })
+        resistances = direct_power_boat.evaluate_resistance(env, courses)
+        assert np.all(np.isfinite(resistances['r_wind']))
+        assert resistances['r_wind'][0] == resistances['r_wind'][1]

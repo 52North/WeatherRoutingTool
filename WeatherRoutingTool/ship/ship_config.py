@@ -7,6 +7,10 @@ from WeatherRoutingTool.utils.errors import WRTConfigError
 
 logger = logging.getLogger('WRT.ShipConfig')
 
+# Fuel types of the IMO Data Collection System (IMO DCS) and EU MRV. MDO and MGO form one IMO category
+# ('Diesel/Gas Oil') but are listed separately because both terms are common.
+FUEL_TYPES = ('HFO', 'LFO', 'MDO', 'MGO', 'LNG', 'LPG_PROPANE', 'LPG_BUTANE', 'ETHANE', 'METHANOL', 'ETHANOL')
+
 
 class ShipConfig(BaseModel):
     # Filepaths
@@ -35,6 +39,7 @@ class ShipConfig(BaseModel):
     BOAT_CMC: float = -99  # horizontal distance from midship section to centre of lateral projected area AYV [m]
     BOAT_DRAUGHT_AFT: float = 10  # aft draught (draught at rudder) in m
     BOAT_DRAUGHT_FORE: float = 10  # fore draught (draught at forward perpendicular) in m
+    BOAT_FUEL_TYPE: str = 'HFO'  # IMO DCS fuel type (see FUEL_TYPES), written to route files
     BOAT_HC: float = -99  # height of waterline to centre of lateral projected area Ayv [m]
     BOAT_HS1: float = -99  # height of substructure 1 [m]
     BOAT_HS2: float = -99  # height of substructure 2 [m]
@@ -90,6 +95,14 @@ class ShipConfig(BaseModel):
         if v <= 0:
             raise ValueError(f"'{info.field_name}' must be greater than zero, got {v}")
         return v
+
+    @field_validator('BOAT_FUEL_TYPE', mode='after')
+    @classmethod
+    def check_fuel_type(cls, v):
+        fuel_type = v.strip().upper().replace(' ', '_')
+        if fuel_type not in FUEL_TYPES:
+            raise ValueError(f"'BOAT_FUEL_TYPE' must be one of {', '.join(FUEL_TYPES)}, but got '{v}'.")
+        return fuel_type
 
     @field_validator('BOAT_PROPULSION_EFFICIENCY')
     @classmethod

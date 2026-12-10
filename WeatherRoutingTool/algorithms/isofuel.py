@@ -24,6 +24,11 @@ class IsoFuel(IsoBased):
         self.delta_fuel = config.DELTA_FUEL * u.kg
         super().__init__(config)
 
+    def execute_routing(self, boat, wt, constraints_list, verbose=False, patch_count=0):
+        """Check that the consumption model provides the fuel rate, then run ``IsoBased.execute_routing``."""
+        boat.require_outputs(['fuel_rate'], 'the isofuel algorithm')
+        return super().execute_routing(boat, wt, constraints_list, verbose=verbose, patch_count=patch_count)
+
     def print_init(self):
         IsoBased.print_init(self)
         logger.info(form.get_log_step('Fuel minimisation, delta power: ' + str(self.delta_fuel), 1))
@@ -53,14 +58,14 @@ class IsoFuel(IsoBased):
         """
         returns fuel (= power) [W], dist [m], delta_time [s], delta_fuel [Ws]
 
-        :param ship_params: ShipParams
-        :type ship_params:
+        :param ship_params: results of the consumption model
+        :type ship_params: ShipState
         :param bs: boat speed
         :type bs: numeric
         :return:
         :rtype: tuple
         """
-        fuel_rate = ship_params.get_fuel_rate()
+        fuel_rate = ship_params['fuel_rate']
 
         delta_time = self.delta_fuel / fuel_rate
         dist = self.get_dist(bs, delta_time)
@@ -74,14 +79,14 @@ class IsoFuel(IsoBased):
         """
         returns fuel (= power) [W], dist [m], delta_time [s], delta_fuel [Ws]
 
-        :param ship_params: ShipParams
-        :type ship_params:
+        :param ship_params: results of the consumption model
+        :type ship_params: ShipState
         :param bs: boat speed
         :type bs: numeric
         :return:
         :rtype: tuple
         """
-        fuel_rate = ship_params.get_fuel_rate()
+        fuel_rate = ship_params['fuel_rate']
         dist = geod.inverse(self.get_current_lats(), self.get_current_lons(),
                             np.full(self.get_current_lats().shape, self.finish_temp[0]),
                             np.full(self.get_current_lons().shape, self.finish_temp[1]))
@@ -126,7 +131,7 @@ class IsoFuel(IsoBased):
             self.dist_per_step = self.dist_per_step[:, idxs]
             self.starttime_per_step = self.starttime_per_step[:, idxs]
             self.absolutefuel_per_step = self.absolutefuel_per_step[:, idxs]
-            self.shipparams_per_step.select(idxs)
+            self.map_step_tables(lambda a: a[:, idxs])
 
             self.full_dist_traveled = self.full_dist_traveled[idxs]
             self.full_time_traveled = self.full_time_traveled[idxs]

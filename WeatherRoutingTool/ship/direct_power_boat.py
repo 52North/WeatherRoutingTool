@@ -8,7 +8,6 @@ import xarray as xr
 from astropy import units as u
 
 import WeatherRoutingTool.utils.formatting as form
-from WeatherRoutingTool.ship.shipparams import ShipParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.errors import WRTInternalError, WRTFuelConsumptionError
@@ -184,14 +183,25 @@ class DirectPowerBoat(Boat):
         wind_fac = self.get_wind_factors_small_angle(0)
         self.head_wind_coeff = self.get_wind_coeff(0, wind_fac['CLF'], wind_fac['CXLI'], wind_fac['CALF'])
 
-    def evaluate_resistance(self, ship_params, courses):
-        r_wind = self.get_wind_resistance(ship_params.u_wind_speed, ship_params.v_wind_speed, courses)
-        r_waves = self.get_wave_resistance(ship_params, ship_params.wave_height, ship_params.wave_direction,
-                                           ship_params.wave_period)
-        ship_params.r_wind = r_wind["r_wind"]
-        ship_params.r_waves = r_waves
+    def evaluate_resistance(self, env, courses):
+        """
+        Calculate the added resistances due to wind and waves.
 
-        return ship_params
+        :param env: environmental values along the route
+        :type env: EnvironmentAlongRoute
+        :param courses: courses
+        :type courses: astropy.units.Quantity
+        :return: wind resistance ``r_wind`` and wave resistance ``r_waves``
+        :rtype: dict
+        """
+        # missing wind values (NaN) are treated as calm (no added wind resistance)
+        u_wind = np.nan_to_num(env['eastward_wind'].value) * env['eastward_wind'].unit
+        v_wind = np.nan_to_num(env['northward_wind'].value) * env['northward_wind'].unit
+        r_wind = self.get_wind_resistance(u_wind, v_wind, courses)
+        r_waves = self.get_wave_resistance(env['sea_surface_wave_significant_height'],
+                                           env['sea_surface_wave_from_direction'],
+                                           env['sea_surface_wave_period_at_variance_spectral_density_maximum'])
+        return {'r_wind': r_wind['r_wind'], 'r_waves': r_waves}
 
     def get_wind_dir(self, u_wind_speed, v_wind_speed):
         """
@@ -378,7 +388,7 @@ class DirectPowerBoat(Boat):
 
         return {"r_wind": r_wind.to(u.Newton), "wind_coeff": wind_coeff_arr}
 
-    def get_wave_resistance(self, ship_params, wave_height, wave_direction, wave_period):
+    def get_wave_resistance(self, wave_height, wave_direction, wave_period):
         """
             calculate wave resistance r_wave (not yet implemented)
         """
@@ -392,6 +402,10 @@ class DirectPowerBoat(Boat):
         P = self.power_at_sp * (Plin + self.power_at_sp) / (Plin * self.overload_factor + self.power_at_sp)
         return P
 
+    def provided_outputs(self):
+        # the wave resistance is not provided as it is not yet implemented (see get_wave_resistance)
+        return ['fuel_rate', 'speed', 'power', 'r_wind']
+
     def get_ship_parameters(
             self,
             courses: u.Quantity,
@@ -402,51 +416,22 @@ class DirectPowerBoat(Boat):
             unique_coords=False
     ):
         """
-        :return: ShipParams object containing ship parameters like power consumption and fuel rate
-        :rtype: WeatherRoutingTool.ship.shipparams.ShipParams
+        :return: ship state (fuel rate, speed, power, wind resistance) and environmental values along the route
+        :rtype: tuple[WeatherRoutingTool.ship.ship_state.ShipState,
+            WeatherRoutingTool.environmental_data.environment_along_route.EnvironmentAlongRoute]
         """
-        debug = False
-        n_requests = len(courses)
-
-        # initialise clean ship params object
-        dummy_array = np.full(n_requests, -99)
-
-        ship_params = ShipParams(
-            fuel_rate=dummy_array * u.kg / u.s,
-            power=dummy_array * u.Watt,
-            rpm=dummy_array * u.Hz,
-            speed=speed,
-            r_wind=dummy_array * u.N,
-            r_calm=dummy_array * u.N,
-            r_waves=dummy_array * u.N,
-            r_shallow=dummy_array * u.N,
-            r_roughness=dummy_array * u.N,
-            wave_height=dummy_array * u.meter,
-            wave_direction=dummy_array * u.radian,
-            wave_period=dummy_array * u.second,
-            u_currents=dummy_array * u.meter / u.second,
-            v_currents=dummy_array * u.meter / u.second,
-            u_wind_speed=dummy_array * u.meter / u.second,
-            v_wind_speed=dummy_array * u.meter / u.second,
-            pressure=dummy_array * u.kg / u.meter / u.second ** 2,
-            air_temperature=dummy_array * u.deg_C,
-            salinity=dummy_array * u.dimensionless_unscaled,
-            water_temperature=dummy_array * u.deg_C,
-            status=dummy_array,
-            message=np.full(n_requests, "")
-        )
-        # calculate added resistances & update ShipParams object respectively; update also for environmental conditions
-        ship_params = self.evaluate_weather(ship_params, lats, lons, time)
-        ship_params = self.evaluate_resistance(ship_params, courses)
-        added_resistance = ship_params.r_wind + ship_params.r_waves
+        # calculate added resistances based on the environmental conditions
+        env = self.evaluate_weather(lats, lons, time)
+        resistances = self.evaluate_resistance(env, courses)
+        added_resistance = resistances['r_wind'] + resistances['r_waves']
 
         P = self.get_power(added_resistance)
         P = self.interpolate_to_true_speed(P, speed)
 
-        ship_params.power = P
-        ship_params.fuel_rate = self.fuel_rate * P
-
-        if debug:
-            ship_params.print()
-
-        return ship_params
+        ship_state = self.make_ship_state({
+            'fuel_rate': self.fuel_rate * P,
+            'speed': speed,
+            'power': P,
+            'r_wind': resistances['r_wind'],
+        })
+        return ship_state, env
