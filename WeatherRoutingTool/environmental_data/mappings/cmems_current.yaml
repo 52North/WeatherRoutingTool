@@ -1,0 +1,7 @@
+# CMEMS global ocean merged currents (total velocity incl. tides and Stokes drift; 1/12°, hourly instantaneous)
+description: CMEMS global merged surface currents
+source: cmems
+dataset_id: cmems_mod_glo_phy_anfc_merged-uv_PT1H-i
+variables:
+  utotal: {to: eastward_sea_water_velocity, select: {depth: 0.5}}
+  vtotal: {to: northward_sea_water_velocity, select: {depth: 0.5}}

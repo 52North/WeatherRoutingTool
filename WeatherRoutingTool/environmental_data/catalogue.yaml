@@ -7,6 +7,7 @@
 #   units:    unit used inside the WRT (astropy unit string; empty string for dimensionless)
 #   dims:     dimensions of the field
 #   circular: true for angles, which must not be interpolated linearly across 0°/360° (default: false)
+#   positive: for vertical quantities, the direction in which values increase (up or down)
 #
 # This is a first, minimal version that contains the variables used by the current consumption models.
 # Environmental values along a route are written to route files with their canonical name and catalogue unit.
@@ -67,3 +68,10 @@ sea_water_salinity:
   alias: salinity
   units: ""
   dims: [time, latitude, longitude]
+
+# depth of the sea floor below mean sea level (positive below sea level, negative on land)
+sea_floor_depth:
+  alias: water_depth
+  units: m
+  dims: [latitude, longitude]
+  positive: down

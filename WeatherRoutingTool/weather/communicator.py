@@ -162,9 +162,9 @@ class WeatherCommunicator:
         # names from GFS with hyphen we use band aliases instead.
         odc_products = {
             # provider name: (ODC product, resolution in degrees, measurements or None for all)
-            'cmems_phys': ('physics', 1 / 12, None),
+            'cmems_physics': ('physics', 1 / 12, None),
             'cmems_wave': ('waves', 1 / 12, None),
-            'cmems_curr': ('currents', 1 / 12, None),
+            'cmems_current': ('currents', 1 / 12, None),
             'gfs': ('weather', 0.25, ['Temperature_surface', 'Pressure_reduced_to_MSL_msl', 'Wind_speed_gust_surface',
                                       'u-component_of_wind_height_above_ground',
                                       'v-component_of_wind_height_above_ground']),

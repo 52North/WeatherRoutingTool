@@ -1,0 +1,9 @@
+# CMEMS global ocean physics analysis and forecast (1/12°, hourly means)
+description: CMEMS global physics analysis and forecast
+source: cmems
+dataset_id: cmems_mod_glo_phy_anfc_0.083deg_PT1H-m
+variables:
+  # potential temperature of the uppermost level (~0.5 m), used as sea water temperature
+  thetao: {to: sea_water_temperature, select: {depth: 0.5}}
+  # practical salinity (file unit '1e-3'), converted to the mass fraction (kg/kg) of the catalogue
+  so: {to: sea_water_salinity, select: {depth: 0.5}}

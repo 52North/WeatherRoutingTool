@@ -45,7 +45,7 @@ def provider_datasets():
     times_1h = pd.date_range('2025-01-01', periods=7, freq='1h')
     return {
         'cmems_wave': make_dataset('VHM0', 2.0, np.arange(50, 52.01, 0.5), np.arange(0, 2.01, 0.5), times_3h),
-        'cmems_phys': make_dataset('thetao', 10.0, np.arange(50, 52.01, 0.25), np.arange(0, 2.01, 0.25), times_1h),
+        'cmems_physics': make_dataset('thetao', 10.0, np.arange(50, 52.01, 0.25), np.arange(0, 2.01, 0.25), times_1h),
         # GFS-like: lat descending, longitudes in [0, 360), short coordinate names
         'gfs': make_dataset('Temperature_surface', 280.0, np.arange(53, 49, -1.0), np.array([0.0, 1.0, 2.0, 359.0]),
                             times_3h, lat_name='lat', lon_name='lon'),
@@ -92,8 +92,8 @@ def test_combine_datasets_uses_reference_grid():
     t0 = ref_times[0]
     datasets = {
         'cmems_wave': make_linear_dataset('VHM0', 0.0, ref_lat, ref_lon, ref_times, t0),
-        'cmems_phys': make_linear_dataset('thetao', 10.0, np.arange(49.8, 52.3, 0.3), np.arange(-0.1, 2.2, 0.3),
-                                          pd.date_range(t0 - pd.Timedelta(minutes=30), periods=8, freq='1h'), t0),
+        'cmems_physics': make_linear_dataset('thetao', 10.0, np.arange(49.8, 52.3, 0.3), np.arange(-0.1, 2.2, 0.3),
+                                             pd.date_range(t0 - pd.Timedelta(minutes=30), periods=8, freq='1h'), t0),
         # GFS-like: lat descending, longitudes in [0, 360) crossing the 0° meridian, short coordinate names
         'gfs': make_linear_dataset('Temperature_surface', 280.0, np.arange(52.75, 49, -1.0),
                                    np.array([0.75, 1.75, 2.75, 359.75]), ref_times, t0, lat_name='lat',
@@ -174,7 +174,7 @@ def test_build_subset_applies_buffer_and_extra(monkeypatch):
     start, end = datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 12)
     bbox = Map(50, 0, 52, 2)
 
-    subset_phys = WeatherCombinator._build_subset(WeatherCombinator.PROVIDERS['cmems_phys'], start, end, bbox)
+    subset_phys = WeatherCombinator._build_subset(WeatherCombinator.PROVIDERS['cmems_physics'], start, end, bbox)
     assert subset_phys['time'] == slice('2024-12-31T23:30:00', '2025-01-01T15:00:00', 3)
     assert subset_phys['latitude'] == slice(50, 52)
     assert 'extra' not in subset_phys
@@ -191,9 +191,9 @@ def test_combine_downloads_all_providers(monkeypatch, provider_datasets):
         - all requested parameters are added to the final dataset
 
     """
-    provider_datasets['cmems_curr'] = make_dataset('utotal', 0.5, np.arange(50, 52.01, 0.25),
-                                                   np.arange(0, 2.01, 0.25),
-                                                   pd.date_range('2025-01-01', periods=7, freq='1h'))
+    provider_datasets['cmems_current'] = make_dataset('utotal', 0.5, np.arange(50, 52.01, 0.25),
+                                                      np.arange(0, 2.01, 0.25),
+                                                      pd.date_range('2025-01-01', periods=7, freq='1h'))
     requested = []
 
     def fake_fetch(self, spec, time_start, time_end, bbox):

@@ -1,0 +1,9 @@
+# CMEMS global ocean waves analysis and forecast (1/12°, 3-hourly instantaneous)
+description: CMEMS global waves analysis and forecast
+source: cmems
+dataset_id: cmems_mod_glo_wav_anfc_0.083deg_PT3H-i
+variables:
+  VHM0: {to: sea_surface_wave_significant_height}
+  # direction the waves come from (nautical convention)
+  VMDR: {to: sea_surface_wave_from_direction}
+  VTPK: {to: sea_surface_wave_period_at_variance_spectral_density_maximum}

@@ -6,6 +6,7 @@ short alias, the unit used inside the WRT and its dimensions.
 """
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -25,10 +26,13 @@ class VariableSpec(QuantitySpec):
     :type dims: tuple
     :param circular: True for angles
     :type circular: bool
+    :param positive: direction in which values increase for vertical quantities (``'up'`` or ``'down'``), else None
+    :type positive: str or None
     """
     alias: str = ''
     dims: tuple = field(default=())
     circular: bool = False
+    positive: Optional[str] = None
 
 
 class _CatalogueEntry(BaseModel):
@@ -37,6 +41,7 @@ class _CatalogueEntry(BaseModel):
     units: str
     dims: list[str]
     circular: bool = False
+    positive: Optional[Literal['up', 'down']] = None
 
 
 @lru_cache(maxsize=1)
@@ -47,7 +52,8 @@ def variable_catalogue() -> dict[str, VariableSpec]:
     for name, entry in raw.items():
         entry = _CatalogueEntry.model_validate(entry)
         catalogue[name] = VariableSpec(name=name, unit=parse_unit(entry.units), alias=entry.alias,
-                                       dims=tuple(entry.dims), circular=entry.circular)
+                                       dims=tuple(entry.dims), circular=entry.circular,
+                                       positive=entry.positive)
     aliases = [spec.alias for spec in catalogue.values()]
     if len(set(aliases)) != len(aliases):
         raise WRTEnvironmentalDataError('Variable catalogue: aliases are not unique')

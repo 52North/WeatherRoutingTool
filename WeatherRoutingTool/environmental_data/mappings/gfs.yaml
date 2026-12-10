@@ -1,0 +1,9 @@
+# NCEP GFS 0.25° forecast via THREDDS (GRIB-derived variable names without CF standard names)
+description: NCEP GFS 0.25° forecast
+source: gfs
+variables:
+  u-component_of_wind_height_above_ground: {to: eastward_wind, select: {height_above_ground: 10}}
+  v-component_of_wind_height_above_ground: {to: northward_wind, select: {height_above_ground: 10}}
+  Pressure_reduced_to_MSL_msl: {to: air_pressure_at_mean_sea_level}
+  # surface (skin) temperature, not the 2 m air temperature
+  Temperature_surface: {to: surface_temperature}

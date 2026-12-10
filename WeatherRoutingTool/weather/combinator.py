@@ -47,14 +47,14 @@ class WeatherCombinator:
             'dataset_id': 'cmems_mod_glo_wav_anfc_0.083deg_PT3H-i',
             'variables': ['VMDR', 'VHM0', 'VTPK'],
         },
-        'cmems_phys': {
+        'cmems_physics': {
             'downloader': 'cmems',
             'dataset_id': 'cmems_mod_glo_phy_anfc_0.083deg_PT1H-m',
             'variables': ['thetao', 'so'],
             'time_buffer': (timedelta(minutes=30), timedelta(minutes=180)),
             'time_step': 3,
         },
-        'cmems_curr': {
+        'cmems_current': {
             'downloader': 'cmems',
             'dataset_id': 'cmems_mod_glo_phy_anfc_merged-uv_PT1H-i',
             'variables': ['utotal', 'vtotal'],
