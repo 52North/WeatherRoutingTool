@@ -43,6 +43,8 @@ def pytest_addoption(parser):
     parser.addoption("--model_path", action="store")
     parser.addoption("--model_type", action="store")
     parser.addoption("--results_dir", action="store")
+    parser.addoption("--update-golden", action="store_true", default=False,
+                     help="(re)write the golden files of the regression tests from the current run")
 
 
 @pytest.fixture()
