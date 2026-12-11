@@ -13,7 +13,7 @@ from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.utils.graphics import get_figure_path
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather import WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCommunicator
 
 logger = logging.getLogger('WRT.routingalg')
 

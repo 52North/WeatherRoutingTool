@@ -11,7 +11,7 @@ from geographiclib.geodesic import Geodesic
 from pymoo.core.sampling import Sampling
 from skimage.graph import route_through_array
 
-from WeatherRoutingTool.weather import WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCommunicator
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.constraints.constraints import ConstraintsList

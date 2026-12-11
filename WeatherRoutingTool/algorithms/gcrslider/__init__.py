@@ -15,7 +15,7 @@ from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.ship_state import ShipState
-from WeatherRoutingTool.weather import WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCommunicator
 
 logger = logging.getLogger("WRT.gcrslider")
 

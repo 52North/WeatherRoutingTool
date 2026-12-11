@@ -10,8 +10,8 @@ import numpy as np
 import xarray as xr
 
 from WeatherRoutingTool.utils.errors import WRTAPIError
-from WeatherRoutingTool.weather.combinator import WeatherCombinator
-from WeatherRoutingTool.weather.utils import get_theta_from_uv, get_u, get_v
+from WeatherRoutingTool.environmental_data.combinator import WeatherCombinator
+from WeatherRoutingTool.environmental_data.utils import get_theta_from_uv, get_u, get_v
 
 logger = logging.getLogger('WRT.weather')
 

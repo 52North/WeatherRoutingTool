@@ -15,7 +15,7 @@ from WeatherRoutingTool.environmental_data.environment_along_route import Enviro
 from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.utils.errors import WRTErrorCodes, IsobasedPruningError, WRTConfigError, \
     IsobasedInternalError, IsobasedOutOfRoutesError, IsobasedDestinationNotReachedError
-from WeatherRoutingTool.weather import WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCommunicator
 
 logger = logging.getLogger('WRT.Isobased')
 

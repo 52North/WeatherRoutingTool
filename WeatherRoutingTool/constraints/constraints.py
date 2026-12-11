@@ -26,7 +26,7 @@ from WeatherRoutingTool.environmental_data.normaliser import normalise
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError, WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather import WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCommunicator
 
 logger = logging.getLogger("WRT.Constraints")
 

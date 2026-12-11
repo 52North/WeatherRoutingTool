@@ -8,12 +8,12 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-import WeatherRoutingTool.weather.combinator as combinator_module
+import WeatherRoutingTool.environmental_data.combinator as combinator_module
 from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.utils.errors import WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather import WeatherCombinator, WeatherCommunicator
-from WeatherRoutingTool.weather.utils import get_theta_from_uv, get_u, get_v
+from WeatherRoutingTool.environmental_data import WeatherCombinator, WeatherCommunicator
+from WeatherRoutingTool.environmental_data.utils import get_theta_from_uv, get_u, get_v
 
 
 @pytest.mark.parametrize("u,v,theta_res", [(-1, -1, 45), (1, -1, 315), (1, 1, 225), (-1, 1, 135)])

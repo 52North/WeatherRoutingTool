@@ -39,12 +39,12 @@ The ship modeling follows a base ``Boat`` class with specialized implementations
 Weather Classes
 ---------------
 
-Weather handling classes for different data sources and processing:
+Weather handling classes for different data sources and processing (environmental data module):
 
 .. inheritance-diagram::
-   WeatherRoutingTool.weather.communicator
-   WeatherRoutingTool.weather.combinator
-   WeatherRoutingTool.weather.fake
+   WeatherRoutingTool.environmental_data.communicator
+   WeatherRoutingTool.environmental_data.combinator
+   WeatherRoutingTool.environmental_data.fake
    :top-classes: object
    :parts: 1
    :private-bases:

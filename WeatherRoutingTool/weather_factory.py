@@ -1,9 +1,9 @@
 """
-Deprecated entry point of the weather module. Use ``WeatherRoutingTool.weather.WeatherCommunicator`` instead.
+Deprecated entry point of the weather module. Use ``WeatherRoutingTool.environmental_data.WeatherCommunicator`` instead.
 """
 import warnings
 
-from WeatherRoutingTool.weather import WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCommunicator
 
 
 class WeatherFactory:
@@ -13,7 +13,8 @@ class WeatherFactory:
 
     @staticmethod
     def get_weather(data_mode, file_path, departure_time, time_forecast, time_resolution, default_map, **kwargs):
-        warnings.warn("WeatherFactory is deprecated, use WeatherRoutingTool.weather.WeatherCommunicator instead.",
+        warnings.warn("WeatherFactory is deprecated, use "
+                      "WeatherRoutingTool.environmental_data.WeatherCommunicator instead.",
                       DeprecationWarning, stacklevel=2)
         if data_mode == 'skip':
             return None

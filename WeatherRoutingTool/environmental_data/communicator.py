@@ -12,8 +12,8 @@ import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.environmental_data.files import open_environmental_file, write_environmental_file
 from WeatherRoutingTool.utils.errors import WRTAPIError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.unit_conversion import round_time
-from WeatherRoutingTool.weather.combinator import WeatherCombinator
-from WeatherRoutingTool.weather.fake import FakeWeatherGenerator
+from WeatherRoutingTool.environmental_data.combinator import WeatherCombinator
+from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
 
 logger = logging.getLogger('WRT.weather')
 

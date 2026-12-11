@@ -11,7 +11,7 @@ from WeatherRoutingTool.environmental_data.mapping import LEGACY_MAPPING, builti
 from WeatherRoutingTool.environmental_data.normaliser import normalise, validate
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather.fake import FakeWeatherGenerator
+from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
 
 TIMES = pd.date_range('2025-01-01', periods=3, freq='3h')
 CATALOGUE = variable_catalogue()
