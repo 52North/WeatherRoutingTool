@@ -68,6 +68,9 @@ class DijkstraGlobalLandMask(RoutingAlg):
     latitude: np.array
     res_lat: float
     res_lon: float
+    full_mask: np.array
+    full_longitude: np.array
+    full_latitude: np.array
 
     def __init__(self, config):
         """
@@ -156,7 +159,6 @@ class DijkstraGlobalLandMask(RoutingAlg):
         """
         Create an undirected graph without multiple (parallel) edges.
         """
-        # FIXME: might need to reload the mask
         self.subset_bbox()
         logger.info(f"Create graph for bounding box {self.map_ext.get_var_tuple()}")
         graph = nx.Graph()
@@ -215,9 +217,13 @@ class DijkstraGlobalLandMask(RoutingAlg):
         # Mask shape: 21600 (lat) * 43200 (lon) = 933,120,000
         # Water equals to True, land equals to False
         npz_file = np.load(mask_file)
-        self.mask = npz_file['mask']
-        self.longitude = npz_file['lon']  # -180,..., 180
-        self.latitude = npz_file['lat']  # 90,..., -90
+        # Keep the full grid so every crop in subset_bbox starts from the original arrays
+        self.full_mask = npz_file['mask']
+        self.full_longitude = npz_file['lon']  # -180,..., 180
+        self.full_latitude = npz_file['lat']  # 90,..., -90
+        self.mask = self.full_mask
+        self.longitude = self.full_longitude
+        self.latitude = self.full_latitude
         self.res_lat = abs(self.latitude[0] - self.latitude[1])
         self.res_lon = abs(self.longitude[0] - self.longitude[1])
 
@@ -225,11 +231,18 @@ class DijkstraGlobalLandMask(RoutingAlg):
         points_to_geojson([node for node in graph.nodes], filename, step=step)
 
     def subset_bbox(self):
-        min_lon_idx = np.argmin(np.abs(self.longitude - self.map_ext.lon1))
-        max_lon_idx = np.argmin(np.abs(self.longitude - self.map_ext.lon2))
-        min_lat_idx = np.argmin(np.abs(self.latitude - self.map_ext.lat1))
-        max_lat_idx = np.argmin(np.abs(self.latitude - self.map_ext.lat2))
-        self.longitude = self.longitude[min(min_lon_idx, max_lon_idx):max(min_lon_idx, max_lon_idx)]
-        self.latitude = self.latitude[min(min_lat_idx, max_lat_idx):max(min_lat_idx, max_lat_idx)]
-        self.mask = self.mask[min(min_lat_idx, max_lat_idx):max(min_lat_idx, max_lat_idx),
-                              min(min_lon_idx, max_lon_idx):max(min_lon_idx, max_lon_idx)]
+        """
+        Crop the grid to the map bounding box. The grid cells closest to the boundaries of the bounding box are
+        included. The crop is always derived from the full grid read in read_mask, so calling this method
+        repeatedly for the same map returns the same grid.
+        """
+        lon_idx = (np.argmin(np.abs(self.full_longitude - self.map_ext.lon1)),
+                   np.argmin(np.abs(self.full_longitude - self.map_ext.lon2)))
+        lat_idx = (np.argmin(np.abs(self.full_latitude - self.map_ext.lat1)),
+                   np.argmin(np.abs(self.full_latitude - self.map_ext.lat2)))
+        # slicing excludes the stop index, so add one to keep the last boundary cell
+        lon_slice = slice(min(lon_idx), max(lon_idx) + 1)
+        lat_slice = slice(min(lat_idx), max(lat_idx) + 1)
+        self.longitude = self.full_longitude[lon_slice]
+        self.latitude = self.full_latitude[lat_slice]
+        self.mask = self.full_mask[lat_slice, lon_slice]
