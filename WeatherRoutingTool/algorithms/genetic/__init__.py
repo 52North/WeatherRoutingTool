@@ -121,12 +121,12 @@ class Genetic(RoutingAlg):
         initial_population = PopulationFactory.get_population(
             self.config, boat, constraints_list, env, )
 
-        crossover = CrossoverFactory.get_crossover(self.config, constraints_list)
+        crossover = CrossoverFactory.get_crossover(self.config, constraints_list, env)
 
         mutation = MutationFactory.get_mutation(self.config, constraints_list)
 
         repair = RepairFactory.get_repair(
-            self.config, constraints_list)
+            self.config, constraints_list, env)
 
         duplicates = utils.RouteDuplicateElimination()
 

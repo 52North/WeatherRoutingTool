@@ -1,13 +1,16 @@
 from pymoo.core.repair import Repair, NoRepair
 
-import numpy as np
 import logging
+from typing import Optional
+
+import numpy as np
 
 import WeatherRoutingTool.algorithms.genetic.utils as utils
 from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.utils.errors import GeneticOptimisationError
 from WeatherRoutingTool.algorithms.genetic.patcher import PatchFactory
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 logger = logging.getLogger("WRT.genetic.repair")
 
@@ -76,10 +79,14 @@ class ConstraintViolationRepair(RepairBase):
 
     :param config: Configuration for the run
     :type config: Config
+    :param env: environmental data of the routing run, passed to the Isofuel patcher; if None, the patcher creates its
+        own service
+    :type env: EnvironmentalDataService or None
     """
 
-    def __init__(self, config: Config, constraints_list, **kw):
+    def __init__(self, config: Config, constraints_list, env: Optional[EnvironmentalDataService] = None, **kw):
         super().__init__(config=config)
+        self.env = env
 
         self.constraints_list = constraints_list
 
@@ -98,6 +105,7 @@ class ConstraintViolationRepair(RepairBase):
         patchfn = PatchFactory.get_patcher(
             patch_type="isofuel_singleton",
             config=self.config,
+            env=self.env,
             application="ConstraintViolationRepair"
         )
 
@@ -220,7 +228,7 @@ class ChainedRepairsOrchestrator(Repair):
 # ----------
 class RepairFactory:
     @staticmethod
-    def get_repair(config: Config, constraints_list: ConstraintsList):
+    def get_repair(config: Config, constraints_list: ConstraintsList, env: Optional[EnvironmentalDataService] = None):
 
         if config.GENETIC_REPAIR_TYPE == ["no_repair"]:
             logger.debug('Setting repair type of genetic algorithm to "no_repair".')
@@ -231,7 +239,7 @@ class RepairFactory:
             return ChainedRepairsOrchestrator(
                 order=[
                     WaypointsInfillRepair(config),
-                    ConstraintViolationRepair(config, constraints_list)
+                    ConstraintViolationRepair(config, constraints_list, env)
                 ], )
 
         if "waypoints_infill" in config.GENETIC_REPAIR_TYPE:
@@ -245,7 +253,7 @@ class RepairFactory:
             logger.debug('Setting repair type of genetic algorithm to "constraint_violation".')
             return ChainedRepairsOrchestrator(
                 order=[
-                    ConstraintViolationRepair(config, constraints_list)
+                    ConstraintViolationRepair(config, constraints_list, env)
                 ], )
 
         return NotImplementedError(f'The repair type {config.GENETIC_REPAIR_TYPE} is not implemented.')

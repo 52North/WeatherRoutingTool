@@ -20,6 +20,9 @@ from WeatherRoutingTool.algorithms.genetic.patcher import PatcherBase, GreatCirc
 from WeatherRoutingTool.algorithms.genetic.population import IsoFuelPopulation, FromGeojsonPopulation
 from WeatherRoutingTool.algorithms.genetic.mutation import RandomPlateauMutation, RouteBlendMutation
 from WeatherRoutingTool.algorithms.genetic.repair import ConstraintViolationRepair
+from WeatherRoutingTool.environmental_data.providers import provider_from_config
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
+from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.maps import Map
 
@@ -48,6 +51,31 @@ def test_isofuelpatcher_no_singleton(isofuel_single_route_config):
     pt_one.patch(src, dst, departure_time)
 
     assert id(pt_two) != id(pt_one)
+
+
+def test_isofuelpatcher_uses_given_environmental_data(isofuel_single_route_config, monkeypatch):
+    """
+    Test that the patcher uses the environmental data of the routing run instead of loading the data again, and that
+    it fails if that data lacks a variable it needs.
+    """
+    def fail(*args, **kwargs):
+        raise AssertionError('must not load again')
+
+    provider = provider_from_config(isofuel_single_route_config)
+    env = EnvironmentalDataService(provider)
+    env.request(['sea_floor_depth'], 'routing run')
+    env.setup()
+    monkeypatch.setattr(provider, 'load', fail)
+
+    pt = IsofuelPatcher(isofuel_single_route_config, env=env)
+    assert pt.env is env
+    assert pt.water_depth.env is env
+    pt.patch([38.851, 4.066, 7], [37.901, 8.348, 7], datetime(2025, 4, 1, 12, 11))
+
+    without_depth = EnvironmentalDataService(provider)
+    without_depth.setup()
+    with pytest.raises(WRTEnvironmentalDataError, match='after the setup'):
+        IsofuelPatcher(isofuel_single_route_config, env=without_depth)
 
 
 def get_dummy_route_input(length='long'):

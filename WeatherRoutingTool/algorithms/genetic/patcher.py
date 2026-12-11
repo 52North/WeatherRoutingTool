@@ -4,6 +4,7 @@ import math
 import os
 from datetime import datetime
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 from geographiclib.geodesic import Geodesic
@@ -123,6 +124,9 @@ class IsofuelPatcher(PatcherBase):
     :type config: Config
     :param n_routes: Type of response expected. Either "single" or "multiple"
     :type n_routes: str
+    :param env: environmental data of the routing run; the variables that the patcher needs are requested from it.
+        If None, the patcher creates and sets up its own service.
+    :type env: EnvironmentalDataService or None
     """
 
     n_routes: str
@@ -135,7 +139,8 @@ class IsofuelPatcher(PatcherBase):
     water_depth: WaterDepth
     constraints_list: ConstraintsList
 
-    def __init__(self, base_config: Config, n_routes: str = "single") -> None:
+    def __init__(self, base_config: Config, n_routes: str = "single",
+                 env: Optional[EnvironmentalDataService] = None) -> None:
         super().__init__()
 
         # variables
@@ -145,7 +150,7 @@ class IsofuelPatcher(PatcherBase):
         # setup components
         self.config = base_config
         self._setup_configuration()
-        env, boat, water_depth, constraints_list = self._setup_components()
+        env, boat, water_depth, constraints_list = self._setup_components(env)
 
         self.env: EnvironmentalDataService = env
         self.boat: Boat = boat
@@ -211,17 +216,20 @@ class IsofuelPatcher(PatcherBase):
         self.config.ISOCHRONE_NUMBER_OF_ROUTES = cfg_select["GENETIC_POPULATION_SIZE"]
         return
 
-    def _setup_components(self) -> tuple[EnvironmentalDataService, Boat, WaterDepth, ConstraintsList]:
+    def _setup_components(self, env: Optional[EnvironmentalDataService] = None
+                          ) -> tuple[EnvironmentalDataService, Boat, WaterDepth, ConstraintsList]:
         """
         Initialise the environmental data, the ship and the constraints that are necessary for the execution of the
         Isofuel algorithm (see ``setup_routing``). The draughts and the under-keel clearance of the ship are taken
         from the base configuration.
 
+        :param env: environmental data of the routing run, or None to create a separate service
+        :type env: EnvironmentalDataService or None
         :return: environmental data (set up), ship, water depth constraint & constraints
         :rtype: tuple(EnvironmentalDataService, Boat, WaterDepth, ConstraintsList)
         """
         ship_config = ShipConfig.assign_config(Path(self.config.CONFIG_PATH)).model_copy(update=self.config_boat_dict)
-        env, boat, water_depth, constraints_list = setup_routing(self.config, ship_config)
+        env, boat, water_depth, constraints_list = setup_routing(self.config, ship_config, env)
         env.setup()
         return env, boat, water_depth, constraints_list
 
@@ -310,8 +318,8 @@ class GreatCircleRoutePatcherSingleton(GreatCircleRoutePatcher, metaclass=Single
 class IsofuelPatcherSingleton(IsofuelPatcher, metaclass=SingletonBase):
     """Implementation class for IsofuelPatcher that allows only a single instance."""
 
-    def __init__(self, base_config, n_routes: str = "single"):
-        super().__init__(base_config, n_routes)
+    def __init__(self, base_config, n_routes: str = "single", env: Optional[EnvironmentalDataService] = None):
+        super().__init__(base_config, n_routes, env)
 
 
 # factory
@@ -321,8 +329,23 @@ class PatchFactory:
     def get_patcher(
             patch_type: str,
             application: str = 'application undefined',
-            config: Config = None
+            config: Config = None,
+            env: Optional[EnvironmentalDataService] = None
     ) -> PatcherBase:
+        """
+        Return a patcher.
+
+        :param patch_type: ``'gcr'``, ``'gcr_singleton'``, ``'isofuel_singleton'`` or ``'isofuel_multiple_routes'``
+        :type patch_type: str
+        :param application: user of the patcher, for log messages
+        :type application: str
+        :param config: configuration of the routing run (Isofuel patchers only)
+        :type config: Config
+        :param env: environmental data of the routing run (Isofuel patchers only); if None, the patcher creates its
+            own service
+        :type env: EnvironmentalDataService or None
+        :rtype: PatcherBase
+        """
 
         if patch_type == "gcr_singleton":
             logger.debug(f'Setting patch type of genetic algorithm for {application} to "gcr_singleton".')
@@ -330,11 +353,11 @@ class PatchFactory:
 
         if patch_type == "isofuel_singleton":
             logger.debug(f'Setting patch type of genetic algorithm for {application} to "isofuel_singleton".')
-            return IsofuelPatcherSingleton(base_config=config)
+            return IsofuelPatcherSingleton(base_config=config, env=env)
 
         if patch_type == "isofuel_multiple_routes":
             logger.debug(f'Setting patch type of genetic algorithm for {application} to "isofuel_multiple_routes".')
-            return IsofuelPatcher(base_config=config, n_routes="multiple")
+            return IsofuelPatcher(base_config=config, n_routes="multiple", env=env)
 
         if patch_type == "gcr":
             logger.debug(f'Setting patch type of genetic algorithm for {application} to "gcr".')

@@ -28,8 +28,6 @@
  - WRT.Constraints: INFO             no land crossing
  - WRT.Constraints: INFO             minimum water depth=30.0m
  - WRT.Constraints: INFO             stay on weather map
- - WRT.environmental_data: INFO             Reading environmental data from file: tests/data/tests_depth_data.nc
- - WRT.environmental_data: INFO             Environmental data loaded: sea_floor_depth
  - WRT.Config  : WARNING  Your 'BOAT_SPEED' is higher than 10 m/s. Have you considered that this program works with m/s?
  - WRT.Config  : INFO     arrival time: None
  - WRT.Config  : INFO     speed: 600.0
@@ -41,8 +39,6 @@
  - WRT.Constraints: INFO             no land crossing
  - WRT.Constraints: INFO             minimum water depth=30.0m
  - WRT.Constraints: INFO             stay on weather map
- - WRT.environmental_data: INFO             Reading environmental data from file: tests/data/tests_depth_data.nc
- - WRT.environmental_data: INFO             Environmental data loaded: sea_floor_depth
  - WRT.genetic.crossover: INFO     TP crossover statistics:
  - WRT.genetic.crossover: INFO     nof_crossover_tries: 10
  - WRT.genetic.crossover: INFO     nof_crossover_success: 10

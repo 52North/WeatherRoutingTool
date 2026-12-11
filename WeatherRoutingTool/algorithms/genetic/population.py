@@ -3,6 +3,7 @@ import os
 from math import ceil
 from pathlib import Path
 from re import match
+from typing import Optional
 
 import numpy as np
 import xarray as xr
@@ -350,9 +351,14 @@ class IsoFuelPopulation(Population):
     ISOCHRONE_NUMBER_OF_STEPS configuration. If the number of generated routes
     is lesser than the expected n_samples number of individuals, the last
     produced route is repeated until the required number of individuals are met
+
+    :param env: environmental data of the routing run, passed to the Isofuel patcher; if None, the patcher creates its
+        own service
+    :type env: EnvironmentalDataService or None
     """
 
-    def __init__(self, config: Config, default_route, constraints_list, pop_size):
+    def __init__(self, config: Config, default_route, constraints_list, pop_size,
+                 env: Optional[EnvironmentalDataService] = None):
         super().__init__(
             config=config,
             default_route=default_route,
@@ -360,7 +366,7 @@ class IsoFuelPopulation(Population):
             pop_size=pop_size,
         )
 
-        self.patcher = PatchFactory.get_patcher(config=config, patch_type="isofuel_multiple_routes",
+        self.patcher = PatchFactory.get_patcher(config=config, env=env, patch_type="isofuel_multiple_routes",
                                                 application="initial population")
 
     def generate(self, problem, n_samples, **kw):
@@ -540,7 +546,8 @@ class PopulationFactory:
                     config=config,
                     default_route=config.DEFAULT_ROUTE,
                     constraints_list=constraints_list,
-                    pop_size=population_size, )
+                    pop_size=population_size,
+                    env=env, )
 
             case "from_geojson":
                 return FromGeojsonPopulation(

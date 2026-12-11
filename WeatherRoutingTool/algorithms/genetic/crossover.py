@@ -2,6 +2,7 @@ import logging
 from copy import deepcopy
 from datetime import datetime
 from math import ceil
+from typing import Optional
 
 import numpy as np
 from geographiclib.geodesic import Geodesic
@@ -11,6 +12,7 @@ from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.algorithms.genetic import utils
 from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.algorithms.genetic.patcher import PatchFactory
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 logger = logging.getLogger("WRT.genetic.crossover")
 
@@ -138,15 +140,20 @@ class SinglePointCrossover(OffspringRejectionCrossover):
 
     :param patch_type: Type of patcher. Defaults to patching with ``GreatCircleRoutePatcherSingleton``.
     :type patch_type: str
+    :param env: environmental data of the routing run, passed to the Isofuel patcher; if None, the patcher creates its
+        own service
+    :type env: EnvironmentalDataService or None
     """
 
-    def __init__(self, patch_type: str = "gcr", **kw):
+    def __init__(self, patch_type: str = "gcr", env: Optional[EnvironmentalDataService] = None, **kw):
         super().__init__(**kw)
+        self.env = env
         self.patch_type = patch_type
 
     def crossover(self, p1, p2):
         # setup patching
-        patchfn = PatchFactory.get_patcher(patch_type=self.patch_type, config=self.config, application="SP crossover")
+        patchfn = PatchFactory.get_patcher(patch_type=self.patch_type, config=self.config, env=self.env,
+                                           application="SP crossover")
 
         p1x = self.rng.integers(1, p1.shape[0] - 1)
         p2x = self.rng.integers(1, p2.shape[0] - 1)
@@ -169,15 +176,20 @@ class TwoPointCrossover(OffspringRejectionCrossover):
 
     :param patch_type: Type of patcher. Defaults to patching with ``GreatCircleRoutePatcherSingleton``.
     :type patch_type: str
+    :param env: environmental data of the routing run, passed to the Isofuel patcher; if None, the patcher creates its
+        own service
+    :type env: EnvironmentalDataService or None
     """
 
-    def __init__(self, patch_type: str = "gcr", **kw):
+    def __init__(self, patch_type: str = "gcr", env: Optional[EnvironmentalDataService] = None, **kw):
         super().__init__(**kw)
+        self.env = env
 
         self.patch_type = patch_type
 
     def crossover(self, p1, p2):
-        patchfn = PatchFactory.get_patcher(patch_type=self.patch_type, config=self.config, application="TP crossover")
+        patchfn = PatchFactory.get_patcher(patch_type=self.patch_type, config=self.config, env=self.env,
+                                           application="TP crossover")
 
         p1x1 = self.rng.integers(1, p1.shape[0] - 4)
         p1x2 = p1x1 + self.rng.integers(3, p1.shape[0] - p1x1 - 1)
@@ -324,7 +336,8 @@ class TwoPointCrossoverSpeed(OffspringRejectionCrossover):
 # ----------
 class CrossoverFactory:
     @staticmethod
-    def get_crossover(config: Config, constraints_list: ConstraintsList):
+    def get_crossover(config: Config, constraints_list: ConstraintsList,
+                      env: Optional[EnvironmentalDataService] = None):
         departure_time = config.DEPARTURE_TIME
 
         # FIXME: add exception for bad combinations (better do this on the Config)
@@ -346,6 +359,7 @@ class CrossoverFactory:
                     TwoPointCrossover(
                         config=config,
                         patch_type=config.GENETIC_CROSSOVER_PATCHER + "_singleton",
+                        env=env,
                         departure_time=departure_time,
                         constraints_list=constraints_list,
                         prob=.5,
@@ -353,6 +367,7 @@ class CrossoverFactory:
                     SinglePointCrossover(
                         config=config,
                         patch_type=config.GENETIC_CROSSOVER_PATCHER + "_singleton",
+                        env=env,
                         departure_time=departure_time,
                         constraints_list=constraints_list,
                         prob=.5,
@@ -367,6 +382,7 @@ class CrossoverFactory:
                     TwoPointCrossover(
                         config=config,
                         patch_type=config.GENETIC_CROSSOVER_PATCHER + "_singleton",
+                        env=env,
                         departure_time=departure_time,
                         constraints_list=constraints_list,
                         prob=.8,
@@ -374,6 +390,7 @@ class CrossoverFactory:
                     SinglePointCrossover(
                         config=config,
                         patch_type=config.GENETIC_CROSSOVER_PATCHER + "_singleton",
+                        env=env,
                         departure_time=departure_time,
                         constraints_list=constraints_list,
                         prob=.8,
