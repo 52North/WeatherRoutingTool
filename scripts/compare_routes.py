@@ -10,7 +10,8 @@ from WeatherRoutingTool.config import set_up_logging
 from WeatherRoutingTool.constraints.constraints import *
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.weather_factory import WeatherFactory
+from WeatherRoutingTool.environmental_data.providers import FileProvider
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 
 def plot_power_vs_dist(
@@ -258,9 +259,11 @@ if __name__ == "__main__":
     plot_time = dt.datetime.strptime(time_for_plotting, '%Y-%m-%dT%H:%MZ')
     default_map = Map(lat1, lon1, lat2, lon2)
 
-    wt = None
+    env = None
     if add_weather:
-        wt = WeatherFactory.get_weather("from_file", windfile, departure_time_dt, time_forecast, 3, default_map)
+        env = EnvironmentalDataService(FileProvider(windfile))
+        env.request(['eastward_wind', 'northward_wind'], 'compare_routes')
+        env.setup()
 
     ##
     # init Constraints
@@ -281,7 +284,7 @@ if __name__ == "__main__":
             title='',
             show_depth=False,
             show_gcr=False,
-            wt=wt,
+            env=env,
             wt_timestamp=weather_timestamp,
             zlim=map_zlim
         )

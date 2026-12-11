@@ -15,7 +15,7 @@ from WeatherRoutingTool.environmental_data.environment_along_route import Enviro
 from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.utils.errors import WRTErrorCodes, IsobasedPruningError, WRTConfigError, \
     IsobasedInternalError, IsobasedOutOfRoutesError, IsobasedDestinationNotReachedError
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 logger = logging.getLogger('WRT.Isobased')
 
@@ -632,7 +632,7 @@ class IsoBased(RoutingAlg):
 
     def execute_routing(
             self, boat: Boat,
-            wt: WeatherCommunicator,
+            env: EnvironmentalDataService,
             constraints_list: ConstraintsList,
             verbose: bool = False,
             patch_count: int = 0
@@ -658,8 +658,8 @@ class IsoBased(RoutingAlg):
 
         :param boat: Ship object
         :type boat: Ship
-        :param wt: Weather data
-        :type wt: WeatherCommunicator
+        :param env: environmental data
+        :type env: EnvironmentalDataService
         :param constraints_list: List of constraints
         :type constraints_list: ConstraintsList
         :param verbose: sets verbosity, defaults to False
@@ -1755,9 +1755,10 @@ class IsoBased(RoutingAlg):
     def init_fig(self, water_depth, map_size, showDepth=True):
         if self.figure_path is None:
             return
-        self.showDepth = showDepth
+        self.showDepth = showDepth and water_depth is not None
 
-        if (self.showDepth):
+        ds_depth_coarsened = None
+        if self.showDepth:
             # decrease resolution and extend of depth data to prevent memory issues when plotting
             # FIXME: double check boundary settings (set exact to trim for debugging)
             ds_depth = water_depth.depth_data.coarsen(latitude=10, longitude=10, boundary='trim').mean()

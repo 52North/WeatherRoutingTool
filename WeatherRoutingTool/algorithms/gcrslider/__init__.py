@@ -15,7 +15,7 @@ from WeatherRoutingTool.constraints.constraints import ConstraintsList
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.ship_state import ShipState
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 logger = logging.getLogger("WRT.gcrslider")
 
@@ -175,8 +175,8 @@ class GcrSliderAlgorithm(RoutingAlg):
         )
         return route
 
-    def execute_routing(self, boat: Boat, wt: WeatherCommunicator, constraints_list: ConstraintsList, verbose=False
-                        ) -> RouteParams:
+    def execute_routing(self, boat: Boat, env: EnvironmentalDataService, constraints_list: ConstraintsList,
+                        verbose=False) -> RouteParams:
         return self.execute(fuel_type=boat.fuel_type)
 
     def has_point_on_land(

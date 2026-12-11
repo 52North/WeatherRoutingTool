@@ -6,18 +6,17 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from astropy import units as u
 from geographiclib.geodesic import Geodesic
 
 from WeatherRoutingTool.utils.errors import GeneticInitialPopulationError, WRTError
 from WeatherRoutingTool.algorithms.isofuel import IsoFuel
 from WeatherRoutingTool.config import Config
-from WeatherRoutingTool.constraints.constraints import ConstraintsList, ConstraintsListFactory, WaterDepth
+from WeatherRoutingTool.constraints.constraints import ConstraintsList, WaterDepth
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
-from WeatherRoutingTool.ship.ship_factory import ShipFactory
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
+from WeatherRoutingTool.routing_setup import setup_routing
 
 logger = logging.getLogger("WRT.genetic.patcher")
 
@@ -131,7 +130,7 @@ class IsofuelPatcher(PatcherBase):
     config: Config
     config_boat_dict: dict
 
-    wt: WeatherCommunicator
+    env: EnvironmentalDataService
     boat: Boat
     water_depth: WaterDepth
     constraints_list: ConstraintsList
@@ -146,9 +145,9 @@ class IsofuelPatcher(PatcherBase):
         # setup components
         self.config = base_config
         self._setup_configuration()
-        wt, boat, water_depth, constraints_list = self._setup_components()
+        env, boat, water_depth, constraints_list = self._setup_components()
 
-        self.wt: WeatherCommunicator = wt
+        self.env: EnvironmentalDataService = env
         self.boat: Boat = boat
         self.water_depth: WaterDepth = water_depth
         self.constraints_list: ConstraintsList = constraints_list
@@ -212,64 +211,19 @@ class IsofuelPatcher(PatcherBase):
         self.config.ISOCHRONE_NUMBER_OF_ROUTES = cfg_select["GENETIC_POPULATION_SIZE"]
         return
 
-    def _setup_components(self) -> tuple[WeatherCommunicator, Boat, WaterDepth, ConstraintsList]:
+    def _setup_components(self) -> tuple[EnvironmentalDataService, Boat, WaterDepth, ConstraintsList]:
         """
-        Initialise the modules for weather conditions, fuel consumption and constraints that are necessary for the
-        execution of the Isofuel algorithm.
+        Initialise the environmental data, the ship and the constraints that are necessary for the execution of the
+        Isofuel algorithm (see ``setup_routing``). The draughts and the under-keel clearance of the ship are taken
+        from the base configuration.
 
-        :return: modules for weather conditions, fuel consumption & constraints
-        :rtype: tuple(WeatherCommunicator, Boat, WaterDepth, ConstraintsList)
+        :return: environmental data (set up), ship, water depth constraint & constraints
+        :rtype: tuple(EnvironmentalDataService, Boat, WaterDepth, ConstraintsList)
         """
-
-        # *******************************************
-        # basic settings
-        config = self.config
-        windfile = config.WEATHER_DATA
-        depthfile = config.DEPTH_DATA
-        time_resolution = config.DELTA_TIME_FORECAST
-        time_forecast = config.TIME_FORECAST
-        lat1, lon1, lat2, lon2 = config.DEFAULT_MAP
-        departure_time = config.DEPARTURE_TIME
-        default_map = Map(lat1, lon1, lat2, lon2)
-
-        # *******************************************
-        # initialise weather
-        wt = WeatherCommunicator(
-            config._DATA_MODE_WEATHER,
-            windfile,
-            departure_time,
-            time_forecast,
-            time_resolution,
-            default_map, )
-        time_frame = (wt.time_start, wt.time_end)
-
-        # *******************************************
-        # initialise boat
-        ship_config = ShipConfig.assign_config(Path(config.CONFIG_PATH))
-        boat = ShipFactory.get_ship(config.BOAT_TYPE, ship_config)
-        boat.under_keel_clearance = self.config_boat_dict["BOAT_UNDER_KEEL_CLEARANCE"] * u.meter
-        boat.draught_aft = self.config_boat_dict['BOAT_DRAUGHT_AFT'] * u.meter
-        boat.draught_fore = self.config_boat_dict['BOAT_DRAUGHT_FORE'] * u.meter
-
-        # *******************************************
-        # initialise constraints
-        water_depth = WaterDepth(
-            config._DATA_MODE_DEPTH,
-            boat.get_required_water_depth(),
-            default_map,
-            depthfile, )
-
-        constraints_list = ConstraintsListFactory.get_constraints_list(
-            constraints_string_list=config.CONSTRAINTS_LIST,
-            data_mode=config._DATA_MODE_DEPTH,
-            min_depth=boat.get_required_water_depth(),
-            map_size=default_map,
-            depthfile=depthfile,
-            waypoints=config.INTERMEDIATE_WAYPOINTS,
-            courses_path=config.COURSES_FILE,
-            time_frame=time_frame)
-
-        return wt, boat, water_depth, constraints_list
+        ship_config = ShipConfig.assign_config(Path(self.config.CONFIG_PATH)).model_copy(update=self.config_boat_dict)
+        env, boat, water_depth, constraints_list = setup_routing(self.config, ship_config)
+        env.setup()
+        return env, boat, water_depth, constraints_list
 
     def patch(self,
               src: tuple[float, float, float],
@@ -314,7 +268,7 @@ class IsofuelPatcher(PatcherBase):
         try:
             min_fuel_route = alg.execute_routing(
                 boat=self.boat,
-                wt=self.wt,
+                env=self.env,
                 constraints_list=self.constraints_list,
                 patch_count=self.patch_count)
         except WRTError as err:

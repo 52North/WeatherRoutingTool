@@ -19,7 +19,7 @@ from pymoo.util.running_metric import RunningMetric
 import WeatherRoutingTool.utils.formatting as formatting
 import WeatherRoutingTool.utils.graphics as graphics
 import WeatherRoutingTool.algorithms.genetic.mcdm as MCDM
-from WeatherRoutingTool.algorithms.genetic.population import PopulationFactory
+from WeatherRoutingTool.algorithms.genetic.population import GRID_VARIABLE, PopulationFactory
 from WeatherRoutingTool.algorithms.genetic.crossover import CrossoverFactory
 from WeatherRoutingTool.algorithms.genetic.mutation import MutationFactory
 from WeatherRoutingTool.algorithms.genetic.repair import RepairFactory
@@ -38,7 +38,7 @@ from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 logger = logging.getLogger("WRT.genetic")
 
@@ -73,10 +73,15 @@ class Genetic(RoutingAlg):
         self.pop_type = config.GENETIC_POPULATION_TYPE
         self.pop_size = config.GENETIC_POPULATION_SIZE
 
+    def request_environment(self, env: EnvironmentalDataService):
+        """Request the wave height for the population type 'grid_based'."""
+        if self.pop_type == 'grid_based':
+            env.request([GRID_VARIABLE], "genetic algorithm (population type 'grid_based')")
+
     def execute_routing(
             self,
             boat: Boat,
-            wt: WeatherCommunicator,
+            env: EnvironmentalDataService,
             constraints_list: ConstraintsList,
             verbose=False
     ) -> RouteParams:
@@ -84,8 +89,8 @@ class Genetic(RoutingAlg):
 
         :param boat: Boat config
         :type boat: Boat
-        :param wt: Weather conditions for the waypoints
-        :type wt: WeatherCommunicator
+        :param env: environmental data
+        :type env: EnvironmentalDataService
         :param constraints_list: List of problem constraints
         :type constraints_list: ConstraintsList
         :param verbose: Verbosity setting for logs
@@ -114,7 +119,7 @@ class Genetic(RoutingAlg):
         )
 
         initial_population = PopulationFactory.get_population(
-            self.config, boat, constraints_list, wt, )
+            self.config, boat, constraints_list, env, )
 
         crossover = CrossoverFactory.get_crossover(self.config, constraints_list)
 

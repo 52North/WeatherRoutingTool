@@ -1,9 +1,11 @@
 import os
 import shutil
 from datetime import datetime, timedelta
+from pathlib import Path
 from importlib.metadata import EntryPoint
 
 import numpy as np
+import pandas as pd
 import pytest
 import xarray as xr
 
@@ -16,8 +18,9 @@ from WeatherRoutingTool.environmental_data.mapping import mapping_path_for_file
 from WeatherRoutingTool.environmental_data.normaliser import validate
 from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.environmental_data.providers import (DownloadProvider, FileProvider, SyntheticProvider,
-                                                             forecast_time_range, get_provider)
+                                                             forecast_time_range, get_provider, provider_from_config)
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
+from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.utils.maps import Map
 
 DATA = os.path.join(os.path.dirname(__file__), '..', 'data')
@@ -139,6 +142,79 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
 
     provider.load(['eastward_wind'])
     assert len(calls) == 1
+
+
+def test_file_provider_without_mapping(tmp_path):
+    """
+    Test that a weather file in the former WRT layout without a mapping is read with the deprecated fallback.
+    """
+    path = shutil.copy(os.path.join(DATA, 'tests_weather_data.nc'), tmp_path)  # without the mapping
+    with pytest.warns(DeprecationWarning, match='deprecated mapping'):
+        provider = FileProvider(path)
+    assert set(ENVIRONMENT_VARIABLES) <= provider.available_variables()
+
+
+def test_download_provider_with_selected_weather_sources(tmp_path, monkeypatch):
+    """
+    Test that only the variables of the selected weather sources are offered and downloaded, converted to the
+    catalogue units.
+    """
+    times = pd.date_range('2025-01-01', periods=3, freq='3h')
+    raw = xr.Dataset({'VHM0': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 2.0), {'units': 'm'}),
+                      'Temperature_surface': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 280.0),
+                                              {'units': 'K'})},
+                     coords={'time': times, 'latitude': [50.0, 51.0], 'longitude': [0.0, 1.0]})
+    calls = {}
+
+    def combine(self, time_start, time_end, map_size, providers=None):
+        calls['providers'] = providers
+        return raw
+
+    monkeypatch.setattr(providers_module.WeatherCombinator, 'combine', combine)
+    sources = {'cmems_wave': None, 'gfs': None}
+    provider = DownloadProvider(tmp_path / 'weather.nc', None, Map(50, 0, 51, 1), datetime(2025, 1, 1),
+                                datetime(2025, 1, 1, 6), weather_providers=sources)
+    assert 'sea_water_temperature' not in provider.available_variables()  # cmems_physics not selected
+
+    loaded, = provider.load(['sea_surface_wave_significant_height', 'surface_temperature'])
+    assert calls['providers'] == sources
+    assert float(loaded['surface_temperature'].mean()) == pytest.approx(280.0 - 273.15, abs=1e-4)
+
+
+class _Config:
+    """Minimal configuration for provider_from_config."""
+    WEATHER_DATA = Path('weather.nc')
+    DEPTH_DATA = Path('depth.nc')
+    DEFAULT_MAP = (50, 0, 51, 1)
+    DEPARTURE_TIME = datetime(2025, 1, 1, 10)
+    TIME_FORECAST = 24
+    DELTA_TIME_FORECAST = 3
+    _DATA_MODE_WEATHER = 'from_file'
+    _DATA_MODE_DEPTH = 'automatic'
+
+
+def test_provider_from_config():
+    """
+    Test that the download provider is created for the used data and that no provider is created without data.
+    """
+    provider = provider_from_config(_Config())
+    assert isinstance(provider, DownloadProvider)
+    assert (provider.weather_path, provider.depth_path) == (Path('weather.nc'), Path('depth.nc'))
+    assert (provider.time_start, provider.time_end) == (datetime(2025, 1, 1, 9), datetime(2025, 1, 2, 12))
+    assert provider.map_size.get_var_tuple() == (50, 51, 0, 1)
+
+    config = _Config()
+    config._DATA_MODE_WEATHER = 'skip'
+    assert provider_from_config(config).weather_path is None
+    config._DATA_MODE_DEPTH = 'skip'
+    assert provider_from_config(config) is None
+
+
+def test_provider_from_config_time_resolution_too_small():
+    config = _Config()
+    config.DELTA_TIME_FORECAST = 1
+    with pytest.raises(WRTConfigError, match='below 3 h'):
+        provider_from_config(config)
 
 
 def test_synthetic_provider():

@@ -13,7 +13,7 @@ from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.utils.graphics import get_figure_path
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 
 logger = logging.getLogger('WRT.routingalg')
 
@@ -118,10 +118,20 @@ class RoutingAlg:
             finish[1]])
         return gcr['azi1'], gcr['s12']
 
+    def request_environment(self, env: EnvironmentalDataService):
+        """
+        Request the environmental variables the algorithm needs itself (in addition to those of the ship and the
+        constraints). Called before ``env.setup()``; by default nothing is requested.
+
+        :param env: environmental data service of the run
+        :type env: EnvironmentalDataService
+        """
+        pass
+
     def execute_routing(
             self,
             boat: Boat,
-            wt: WeatherCommunicator,
+            env: EnvironmentalDataService,
             constraints_list: ConstraintsList,
             verbose=False
     ) -> RouteParams:

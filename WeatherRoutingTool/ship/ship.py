@@ -4,22 +4,21 @@ from functools import cached_property
 from typing import Iterable, Mapping, Union
 
 import numpy as np
-import xarray as xr
 from astropy import units as u
 
 import WeatherRoutingTool.utils.formatting as form
-from WeatherRoutingTool.environmental_data.catalogue import get_variable
 from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
-from WeatherRoutingTool.environmental_data.files import open_environmental_file
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.ship.output_catalogue import OutputSpec, resolve_outputs
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.ship_state import ShipState
-from WeatherRoutingTool.utils.errors import WRTConfigError
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError
 
 logger = logging.getLogger('WRT.ship')
 
-# Canonical variables (variable catalogue) that are sampled along the route by Boat.evaluate_weather.
-# ToDo: replace by the variables the consumption model declares (required_environment, migration step 3)
+# Canonical variables (variable catalogue) that a consumption model needs by default (see
+# Boat.required_environment).
+# ToDo: let every consumption model declare its own variables (migration step 3)
 ENVIRONMENT_VARIABLES = (
     'sea_surface_wave_from_direction',
     'sea_surface_wave_period_at_variance_spectral_density_maximum',
@@ -35,9 +34,6 @@ ENVIRONMENT_VARIABLES = (
 )
 
 
-# Boat: Main class for boats. Classes 'Tanker' and 'SailingBoat' derive from it
-# Tanker: implements interface to mariPower package which is used for power estimation.
-
 class Boat(ABC):
     """
     Base class representing a vessel used by the Weather Routing Tool.
@@ -45,15 +41,13 @@ class Boat(ABC):
     - Sub-classes (for example `MariPowerTanker`, `DirectPowerBoat` or `SailingBoat`) implement
         vessel-specific power and fuel estimation methods. This class provides shared
         functionality used by all boat types such as keeping basic ship parameters
-        (draught, under-keel clearance), handling weather data access and helper
-        methods for extracting weather fields from a NetCDF file.
+        (draught, under-keel clearance) and sampling environmental data along the route.
     - Sub-classes should implement vessel-specific behaviour by overriding
         ``get_ship_parameters``. Individual methods are documented on the method
         itself.
+    - Environmental data is provided by the ``EnvironmentalDataService`` that is set with ``set_environment``;
+        the variables it has to provide are declared by ``required_environment``.
 
-    :param weather_path: Path to the NetCDF file that contains
-        weather/oceanographic variables.
-    :type weather_path: str
     :param under_keel_clearance: Minimum clearance below the hull as defined in
         the ship configuration.
     :type under_keel_clearance: astropy.units.Quantity
@@ -61,39 +55,40 @@ class Boat(ABC):
     :type draught_aft: astropy.units.Quantity
     :param draught_fore: Fore draught read from the ship configuration.
     :type draught_fore: astropy.units.Quantity
-    :param time_min_max: Cached min/max time values available in the weather file.
-    :type time_min_max: list
-    :param lat_min_max: Cached min/max latitude values available in the weather file.
-    :type lat_min_max: list
-    :param lon_min_max: Cached min/max longitude values available in the weather file.
-    :type lon_min_max: list
     """
-    weather_path: str  # path to netCDF containing weather data
+    env: EnvironmentalDataService = None
 
     def __init__(self, ship_config: ShipConfig):
         self.under_keel_clearance = ship_config.BOAT_UNDER_KEEL_CLEARANCE * u.meter
         self.draught_aft = ship_config.BOAT_DRAUGHT_AFT * u.meter
         self.draught_fore = ship_config.BOAT_DRAUGHT_FORE * u.meter
         self.fuel_type = ship_config.BOAT_FUEL_TYPE
-        self.weather_data = None
 
-        self.time_min_max = [None, None]
-        self.lat_min_max = [None, None]
-        self.lon_min_max = [None, None]
+    def required_environment(self) -> tuple[str, ...]:
+        """Return the canonical names of the environmental variables the consumption model needs.
 
-    def get_weather_data(self):
-        """Return the weather data with the canonical variables of ``ENVIRONMENT_VARIABLES``.
+        They are requested from the ``EnvironmentalDataService`` in ``set_environment`` and sampled along the
+        route by ``evaluate_weather``. Override this in models that need other variables or none.
 
-        The NetCDF data file referenced by ``self.weather_path`` is read once with the mapping next to it (see
-        ``open_environmental_file``) and reused across subsequent weather lookups. The data is loaded into memory on
-        first access so repeated selections do not keep hitting disk.
-
-        :return: canonical weather data
-        :rtype: xarray.Dataset
+        :return: canonical names (variable catalogue)
+        :rtype: tuple[str, ...]
         """
-        if self.weather_data is None:
-            self.weather_data = open_environmental_file(self.weather_path, ENVIRONMENT_VARIABLES, lazy=False)
-        return self.weather_data
+        return ENVIRONMENT_VARIABLES
+
+    def set_environment(self, env: EnvironmentalDataService, requested_by: str = None):
+        """Set the environmental data service and request the variables of ``required_environment``.
+
+        Must be called before ``env.setup()``.
+
+        :param env: environmental data service of the run
+        :type env: EnvironmentalDataService
+        :param requested_by: name of the ship model in error messages; default: class name
+        :type requested_by: str or None
+        """
+        self.env = env
+        variables = self.required_environment()
+        if variables:
+            env.request(variables, requested_by or f"ship model '{type(self).__name__}'")
 
     def get_required_water_depth(self):
         """Return required water depth in metres.
@@ -192,8 +187,8 @@ class Boat(ABC):
     def evaluate_weather(self, lats, lons, time) -> EnvironmentAlongRoute:
         """Sample the environmental values at the given positions and times.
 
-        The variables of ``ENVIRONMENT_VARIABLES`` are taken from the nearest grid point in time and space (see
-        ``get_weather_data``). Values that are missing in the weather data are NaN.
+        The variables of ``required_environment`` are taken from the nearest grid point in time and space (see
+        ``EnvironmentalDataService.sample``). Values that are missing in the weather data are NaN.
 
         :param lats: latitudes for the lookups.
         :type lats: array-like
@@ -204,23 +199,10 @@ class Boat(ABC):
         :return: environmental values with canonical names and catalogue units
         :rtype: EnvironmentAlongRoute
         """
-        weather_data = self.get_weather_data()
-
-        if self.time_min_max == [None, None]:
-            self.time_min_max = [weather_data['time'].min(), weather_data['time'].max()]
-            self.lat_min_max = [weather_data['latitude'].min(), weather_data['latitude'].max()]
-            self.lon_min_max = [weather_data['longitude'].min(), weather_data['longitude'].max()]
-
-        points = {
-            'latitude': xr.DataArray(np.asarray(lats, dtype=float), dims='point'),
-            'longitude': xr.DataArray(np.asarray(lons, dtype=float), dims='point'),
-            'time': xr.DataArray(np.asarray(time, dtype='datetime64[ns]'), dims='point'),
-        }
-        sampled = weather_data[list(ENVIRONMENT_VARIABLES)].sel(points, method='nearest')
-
-        env = {name: sampled[name].to_numpy().astype('float32') * get_variable(name).unit
-               for name in ENVIRONMENT_VARIABLES}
-        return EnvironmentAlongRoute(env).check_variables()
+        if self.env is None:
+            raise WRTInternalError(f"No environmental data set for ship model '{type(self).__name__}' "
+                                   "(see Boat.set_environment)")
+        return self.env.sample(self.required_environment(), lats, lons, time)
 
     def load_data(self):
         """Optional hook to (re)load vessel-specific data.
@@ -250,6 +232,9 @@ class ConstantFuelBoat(Boat):
     def print_init(self):
         logger.info(form.get_log_step('boat fuel rate' + str(self.fuel_rate), 1))
         form.print_line()
+
+    def required_environment(self):
+        return ()
 
     def provided_outputs(self):
         return ['fuel_rate', 'speed']

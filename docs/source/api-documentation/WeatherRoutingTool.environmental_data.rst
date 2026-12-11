@@ -20,14 +20,6 @@ WeatherRoutingTool.environmental\_data.combinator module
    :undoc-members:
    :show-inheritance:
 
-WeatherRoutingTool.environmental\_data.communicator module
-----------------------------------------------------------
-
-.. automodule:: WeatherRoutingTool.environmental_data.communicator
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
 WeatherRoutingTool.environmental\_data.environment\_along\_route module
 -----------------------------------------------------------------------
 

@@ -13,7 +13,20 @@ logger = logging.getLogger("WRT")
 class ShipFactory:
 
     @staticmethod
-    def get_ship(boat_type: str, ship_config):
+    def get_ship(boat_type: str, ship_config, env=None):
+        """
+        Create the ship model.
+
+        :param boat_type: built-in ship type or name of a ship plugin
+        :type boat_type: str
+        :param ship_config: ship configuration
+        :type ship_config: WeatherRoutingTool.ship.ship_config.ShipConfig
+        :param env: environmental data service of the run; the ship requests its variables from it (see
+            ``Boat.set_environment``). It must be set up before the ship is used.
+        :type env: WeatherRoutingTool.environmental_data.service.EnvironmentalDataService or None
+        :return: ship model
+        :rtype: WeatherRoutingTool.ship.ship.Boat
+        """
         ship = None
 
         form.print_line()
@@ -43,6 +56,8 @@ class ShipFactory:
             raise WRTConfigError(f"The ship type '{boat_type}' is not available.")
         # check the declared outputs against the output catalogue
         logger.info(f"Outputs of the consumption model: {', '.join(ship.output_specs)}")
+        if env is not None:
+            ship.set_environment(env, f"ship model '{boat_type}'")
         ship.load_data()
         ship.check_data_meaningful()
         ship.print_init()

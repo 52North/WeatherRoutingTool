@@ -56,6 +56,8 @@ def resolve(requests: Iterable[VariableRequest],
             resolution[request.name] = provider
     if missing:
         details = '; '.join(f"'{name}' required by {', '.join(sorted(set(by)))}" for name, by in missing.items())
+        if not providers:
+            raise WRTEnvironmentalDataError(f"No environmental data provider configured: {details}")
         names = ', '.join(f"'{provider.name}'" for provider in providers)
         raise WRTEnvironmentalDataError(f"Not available from provider {names}: {details}")
     return resolution
@@ -68,15 +70,18 @@ class EnvironmentalDataService:
     Usage: create the service with the provider, let every module ``request`` the variables it needs, call
     ``setup`` once and then query the data with ``sample`` and ``field``. Only requested variables can be queried.
 
-    :param providers: the provider (for now exactly one; a list is accepted for later extensions)
-    :type providers: EnvironmentalDataProvider or list of EnvironmentalDataProvider
+    :param providers: the provider (for now at most one; a list is accepted for later extensions), or None if no
+        environmental data is used (then no variable can be requested)
+    :type providers: EnvironmentalDataProvider or list of EnvironmentalDataProvider or None
     """
 
-    def __init__(self, providers: Union[EnvironmentalDataProvider, Sequence[EnvironmentalDataProvider]]):
-        if isinstance(providers, EnvironmentalDataProvider):
+    def __init__(self, providers: Union[EnvironmentalDataProvider, Sequence[EnvironmentalDataProvider], None]):
+        if providers is None:
+            providers = []
+        elif isinstance(providers, EnvironmentalDataProvider):
             providers = [providers]
-        if len(providers) != 1:
-            raise WRTEnvironmentalDataError("Exactly one environmental data provider must be configured")
+        if len(providers) > 1:
+            raise WRTEnvironmentalDataError("At most one environmental data provider can be configured")
         self.providers = list(providers)
         self._requests: list[VariableRequest] = []
         self._datasets: dict[str, xr.Dataset] = {}  # canonical name → dataset that contains it
@@ -88,17 +93,22 @@ class EnvironmentalDataService:
     # ------------------------------------------------------------------------------------------------------------
     def request(self, variables: Iterable[str], requested_by: str):
         """
-        Register variables that a module needs. Must be called before ``setup``.
+        Register variables that a module needs. Must be called before ``setup``; afterwards only variables that are
+        already loaded can be requested.
 
         :param variables: canonical names or aliases
         :type variables: iterable of str
         :param requested_by: module that needs the variables, for error messages
         :type requested_by: str
+        :raises WRTEnvironmentalDataError: if variables that are not loaded are requested after ``setup``
         """
+        requests = [VariableRequest(name, requested_by) for name in variables]
         if self._is_set_up:
-            raise WRTEnvironmentalDataError(f"Variables requested by {requested_by} after the setup of the "
-                                            "environmental data")
-        self._requests.extend(VariableRequest(name, requested_by) for name in variables)
+            not_loaded = [request.name for request in requests if request.name not in self._datasets]
+            if not_loaded:
+                raise WRTEnvironmentalDataError(f"Variables {not_loaded} requested by {requested_by} after the setup "
+                                                "of the environmental data")
+        self._requests.extend(requests)
 
     @property
     def requested_variables(self) -> list[str]:
@@ -111,6 +121,8 @@ class EnvironmentalDataService:
 
         :raises WRTEnvironmentalDataError: if a requested variable is not available
         """
+        if self._is_set_up:
+            return
         resolution = resolve(self._requests, self.providers)
         catalogue = variable_catalogue()
         by_provider = defaultdict(list)
@@ -145,6 +157,8 @@ class EnvironmentalDataService:
         variables = self.requested_variables if variables is None else [get_variable(v).name for v in variables]
         if not variables:
             raise WRTEnvironmentalDataError("No environmental variables requested")
+        if not self.providers:
+            raise WRTEnvironmentalDataError("No environmental data provider configured")
         coverages = [Coverage.from_dataset(self._datasets[name]) if name in self._datasets
                      else self.providers[0].coverage(name) for name in variables]
         coverage = coverages[0]

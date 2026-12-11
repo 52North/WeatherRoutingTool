@@ -21,16 +21,19 @@ from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.ship.maripower_tanker import MariPowerTanker
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
-from WeatherRoutingTool.weather_factory import WeatherFactory
+from WeatherRoutingTool.environmental_data.providers import SyntheticProvider, forecast_time_range
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
+from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 
 
 def run_maripower_test_scenario(config_obj, calmfactor, windfactor, wavefactor, waypoint_dict, maripower_scenario,
-                                weather_scenario):
+                                weather_scenario, env):
     ship_config = ShipConfig.assign_config(path=config_obj.CONFIG_PATH)
     boat = MariPowerTanker(ship_config)
     boat.set_ship_property('WindForcesFactor', windfactor)
     boat.set_ship_property('WaveForcesFactor', wavefactor)
     boat.set_ship_property('CalmWaterFactor', calmfactor)
+    boat.set_environment(env)
     boat.load_data()
 
     print('Running scenario for ' + weather_scenario + ' with maripower setting ' + maripower_scenario)
@@ -41,9 +44,10 @@ def run_maripower_test_scenario(config_obj, calmfactor, windfactor, wavefactor, 
     return ship_params
 
 
-def run_dpm_test_scenario(config_obj, waypoint_dict, weather_scenario):
+def run_dpm_test_scenario(config_obj, waypoint_dict, weather_scenario, env):
     ship_config = ShipConfig.assign_config(path=config_obj.CONFIG_PATH)
     boat = DirectPowerBoat(ship_config)
+    boat.set_environment(env)
     boat.load_data()
 
     print('Running scenario for ' + weather_scenario + ' with direct power method')
@@ -163,9 +167,11 @@ if __name__ == "__main__":
     maripower_test_scenarios_wind = {'original_maripower': 1., 'no_wave_maripower': 1.}
     maripower_test_scenarios_wave = {'original_maripower': 1., 'no_wave_maripower': 0.}
 
-    wt = WeatherFactory.get_weather(data_mode=config.DATA_MODE, file_path=windfile, departure_time=departure_time,
-                                    time_forecast=time_forecast, time_resolution=time_resolution,
-                                    default_map=default_map, var_dict=var_dict, coord_res=coord_res)
+    env = EnvironmentalDataService(SyntheticProvider(
+        default_map, *forecast_time_range(departure_time, time_forecast, time_resolution), time_res=time_resolution,
+        coord_res=coord_res, var_dict=var_dict, weather_path=windfile))
+    env.request(ENVIRONMENT_VARIABLES, 'script')
+    env.setup()
 
     courses = np.linspace(0, 360, 37) * u.degree  # scan courses from 0 to 360° in steps of 10°
     start_lats = np.repeat(lat_start, courses.shape)
@@ -190,12 +196,13 @@ if __name__ == "__main__":
             maripower_test_scenarios_wind[key],
             maripower_test_scenarios_wave[key],
             waypoint_dict,
-            key, weather_type)
+            key, weather_type, env)
 
     shipparams_vec['dpm'] = run_dpm_test_scenario(
         config,
         waypoint_dict,
-        weather_type
+        weather_type,
+        env
     )
     plt.rcParams['font.size'] = graphics.get_standard('font_size')
 

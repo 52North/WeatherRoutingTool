@@ -63,6 +63,7 @@ def test_service_setup_loads_requested_variables_only(file_service):
         file_service.field('surface_temperature')
     with pytest.raises(WRTEnvironmentalDataError, match='after the setup'):
         file_service.request(['surface_temperature'], 'late module')
+    file_service.request(['eastward_wind'], 'late module')  # already loaded
 
 
 def test_service_query_before_setup():
@@ -173,6 +174,22 @@ def test_service_with_synthetic_provider():
     assert service.coverage() == Coverage(50, 51, 0, 1, datetime(2025, 1, 1), datetime(2025, 1, 2))
 
 
-def test_service_needs_exactly_one_provider():
-    with pytest.raises(WRTEnvironmentalDataError, match='Exactly one'):
-        EnvironmentalDataService([])
+def test_service_without_provider():
+    """
+    Test that a service without provider can be set up without requests, but rejects requested variables.
+    """
+    service = EnvironmentalDataService(None)
+    service.setup()
+    assert service.is_set_up
+
+    service = EnvironmentalDataService(None)
+    service.request(['eastward_wind'], 'ship')
+    with pytest.raises(WRTEnvironmentalDataError, match="No environmental data provider configured: "
+                                                        "'eastward_wind' required by ship"):
+        service.setup()
+
+
+def test_service_with_more_than_one_provider():
+    provider = FileProvider(WEATHER_FILE)
+    with pytest.raises(WRTEnvironmentalDataError, match='At most one'):
+        EnvironmentalDataService([provider, provider])

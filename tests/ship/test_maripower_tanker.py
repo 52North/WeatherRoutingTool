@@ -23,7 +23,7 @@ except ModuleNotFoundError:
 
 
 @pytest.fixture
-def maripower_tanker(config_dir, data_dir):
+def maripower_tanker(config_dir, data_dir, weather_service):
     """
     Fixture for generating a MariPowerTanker with test weather, courses and depth data.
 
@@ -39,6 +39,7 @@ def maripower_tanker(config_dir, data_dir):
     shipconfig = ShipConfig.assign_config(path=configpath)
     pol = MariPowerTanker(shipconfig)
     pol.weather_path = os.path.join(data_dir, 'tests_weather_data.nc')
+    pol.set_environment(weather_service)
     pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
     pol.use_depth_data = True
     pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')

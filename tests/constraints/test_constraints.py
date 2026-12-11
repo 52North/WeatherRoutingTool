@@ -6,6 +6,8 @@ import xarray as xr
 from astropy import units as u
 
 from WeatherRoutingTool.config import set_up_logging
+from WeatherRoutingTool.environmental_data.providers import FileProvider
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.constraints.constraints import (ConstraintsList, ConstraintPars, LandCrossing,
                                                         RunTestContinuousChecks, WaterDepth,
                                                         StatusCodeError, StayInTime)
@@ -64,13 +66,20 @@ def test_safe_crossing_land_crossing(constraint_list):
     assert is_constrained[1] == 0
 
 
+def _water_depth(depthfile, min_depth=20):
+    """Return the WaterDepth constraint with the depth data of ``depthfile``."""
+    env = EnvironmentalDataService(FileProvider(depth_path=depthfile))
+    water_depth = WaterDepth(env, min_depth, Map(50, 0, 55, 5))
+    env.setup()
+    return water_depth
+
+
 def test_safe_waterdepth(data_dir, constraint_list):
     lat = np.array([[51.16, 52.5], [52, 52], ])
     lon = np.array([[2.5, 2.5], [2.05, 2.5], ])
     time = 0
     depthfile = os.path.join(data_dir, 'reduced_testdata_depth.nc')
-    map = Map(50, 0, 55, 5)
-    waterdepth = WaterDepth("from_file", 20, map, depthfile)
+    waterdepth = _water_depth(depthfile)
     # waterdepth.plot_depth_map_from_file(depthfile, 50,0,55,5)
 
     is_constrained = [False for i in range(0, lat.shape[1])]
@@ -87,7 +96,7 @@ def test_waterdepth_values(data_dir):
     constrained.
     """
     depthfile = os.path.join(data_dir, 'reduced_testdata_depth.nc')
-    waterdepth = WaterDepth("from_file", 20, Map(50, 0, 55, 5), depthfile)
+    waterdepth = _water_depth(depthfile)
 
     lat = np.array([51.16, 52.0, 52.5, 51.5, 60.0])
     lon = np.array([2.5, 2.05, 2.5, 2.2, 2.5])

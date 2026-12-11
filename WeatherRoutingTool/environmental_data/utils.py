@@ -75,7 +75,7 @@ def visualise_on_map(ds, variables: list) -> None:
     The user provides a list of variables that is displayed on a 3x3 panel. Only data for the 1st timestamp is
     visualised. The figure is saved to ``weather_variables_first_timestamp.png`` in the current working directory.
 
-    :param ds: weather data with canonical variables (see ``WeatherCommunicator.ds``)
+    :param ds: weather data with canonical variables (see ``EnvironmentalDataService.field``)
     :type ds: xarray.Dataset
     :param variables: canonical names of the variables in ``ds`` to visualise
     :type variables: list

@@ -24,10 +24,10 @@ class IsoFuel(IsoBased):
         self.delta_fuel = config.DELTA_FUEL * u.kg
         super().__init__(config)
 
-    def execute_routing(self, boat, wt, constraints_list, verbose=False, patch_count=0):
+    def execute_routing(self, boat, env, constraints_list, verbose=False, patch_count=0):
         """Check that the consumption model provides the fuel rate, then run ``IsoBased.execute_routing``."""
         boat.require_outputs(['fuel_rate'], 'the isofuel algorithm')
-        return super().execute_routing(boat, wt, constraints_list, verbose=verbose, patch_count=patch_count)
+        return super().execute_routing(boat, env, constraints_list, verbose=verbose, patch_count=patch_count)
 
     def print_init(self):
         IsoBased.print_init(self)

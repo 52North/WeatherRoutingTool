@@ -4,7 +4,6 @@ from datetime import datetime
 
 import cartopy.crs as ccrs
 import cartopy.feature as cf
-import datacube
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
@@ -12,21 +11,16 @@ import pandas as pd
 import sqlalchemy
 import xarray as xr
 from global_land_mask import globe
-from maridatadownloader import BoxSubset, get_downloader
-from scipy.interpolate import RegularGridInterpolator
 from shapely.geometry import Point, LineString, box
 from shapely.strtree import STRtree
 
 import WeatherRoutingTool.utils.graphics as graphics
 import WeatherRoutingTool.utils.formatting as form
-from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.environmental_data.files import open_environmental_file
-from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, mapping_path_for_file, write_mapping
-from WeatherRoutingTool.environmental_data.normaliser import normalise
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.routeparams import RouteParams
-from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError, WRTAPIError
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
 
 logger = logging.getLogger("WRT.Constraints")
 
@@ -108,19 +102,6 @@ class NegativeContraint(Constraint):
         self.message = "At least one point discarded as "
 
 
-class NegativeConstraintFromWeather(NegativeContraint):
-    """
-    Negative constraint which needs information from the weather (this includes depth
-    information which are stored in the netCDF weather file)
-    """
-
-    wt: WeatherCommunicator
-
-    def __init__(self, name, weather):
-        NegativeContraint.__init__(self, name)
-        self.wt = weather
-
-
 class ConstraintPars:
     """
     Class that initialises ConstraintList
@@ -165,17 +146,10 @@ class ConstraintsListFactory:
             constraints_list.add_neg_constraint(land_crossing_polygons, 'continuous')
 
         if 'water_depth' in constraints_string_list:
-            if ('data_mode' not in kwargs) or ('min_depth' not in kwargs) or ('depthfile' not in kwargs) or (
-                    'map_size' not in kwargs):
-                raise WRTAPIError(
-                    'To use the depth constraint module, you need to provide the data mode for the download, '
-                    'the boat draught, the map size and the path to the depth file.')
-            data_mode = kwargs.get('data_mode')
-            min_depth = kwargs.get('min_depth')
-            map_size = kwargs.get('map_size')
-            depthfile = kwargs.get('depthfile')
-            water_depth = WaterDepth(data_mode, min_depth, map_size, depthfile)
-            constraints_list.add_neg_constraint(water_depth)
+            if kwargs.get('water_depth') is None:
+                raise WRTAPIError('To use the depth constraint module, you need to provide the WaterDepth constraint '
+                                  '(which needs depth data).')
+            constraints_list.add_neg_constraint(kwargs.get('water_depth'))
 
         if 'status_error' in constraints_string_list:
             courses_path = kwargs.get('courses_path')
@@ -241,7 +215,6 @@ class ConstraintsList:
     current_positive: int
 
     constraints_crossed: list
-    weather: WeatherCommunicator
 
     def __init__(self, pars):
         self.pars = pars
@@ -556,137 +529,39 @@ class WaterDepth(NegativeContraint):
     """
     Constraint such that the boat can't cross over a minimal water depth
 
-    The depth data is provided as canonical variable ``sea_floor_depth`` (in m, positive below sea level, see
-    ``environmental_data/catalogue.yaml``). Files that are written here (automatic download, ODC) keep the source
-    names; their mapping is written next to them.
+    The depth is the canonical variable ``sea_floor_depth`` (in m, positive below sea level, see
+    ``environmental_data/catalogue.yaml``) of the ``EnvironmentalDataService``; it is requested when the constraint is
+    created and interpolated bilinearly at the checked points. Points without depth data are not constrained.
+
+    :param env: environmental data service of the run; must be set up before the constraint is used
+    :type env: EnvironmentalDataService
+    :param min_depth: minimum water depth in m
+    :type min_depth: float
+    :param map_size: area of the routing (used for figures)
+    :type map_size: WeatherRoutingTool.utils.maps.Map
     """
 
-    #: name of the depth variable in ``depth_data``
+    #: name of the depth variable
     DEPTH_VARIABLE = 'sea_floor_depth'
-    #: built-in mapping of the downloaded depth data
-    DEPTH_MAPPING = 'etopo'
 
+    env: EnvironmentalDataService
     map_size: Map
-    depth_data: xr.Dataset  # canonical depth data with the variable DEPTH_VARIABLE
     current_depth: np.ndarray
     min_depth: float
 
-    def __init__(self, data_mode, min_depth, map_size, depth_path=''):
+    def __init__(self, env: EnvironmentalDataService, min_depth, map_size):
         NegativeContraint.__init__(self, 'WaterDepth')
         self.message += 'water not deep enough!'
         self.current_depth = np.array([-99])
         self.min_depth = min_depth
         self.map_size = map_size
+        self.env = env
+        env.request([self.DEPTH_VARIABLE], "constraint 'water_depth'")
 
-        self.depth_data = None
-        self._interpolator = None
-
-        if data_mode == 'skip':
-            return
-        elif data_mode == 'odc':
-            self.depth_data = self.load_data_ODC(depth_path, 'global_relief', measurements=['z'])
-        elif data_mode == 'automatic':
-            self.depth_data = self.load_data_automatic(depth_path)
-        elif data_mode == 'from_file':
-            self.depth_data = self.load_data_from_file(depth_path)
-        else:
-            raise WRTAPIError('Option "' + data_mode + '" not implemented for download of depth data!')
-
-        # bilinear interpolation (same as xarray.DataArray.interp(method='linear')), set up once for fast point queries
-        depth = self.depth_data[self.DEPTH_VARIABLE].transpose('latitude', 'longitude')
-        self._interpolator = RegularGridInterpolator((depth['latitude'].values, depth['longitude'].values),
-                                                     depth.values, method='linear', bounds_error=False,
-                                                     fill_value=np.nan)
-
-    def load_data_ODC(self, depth_path, product_name, measurements=None):
-        """
-        Load depth data from ODC
-
-        :param depth_path: Path to where depth data should be written to
-        :type depth_path: str
-        :param product_name: Name of the ODC dataset
-        :type product_name: str
-        :param measurements: A list of band names to load from the product_name dataset, defaults to None
-        :type measurements: list[str], optional
-        :raises ValueError: product_name is not known on ODC
-        :raises KeyError: measurement in measurements is not known on ODC
-        :return: Depth data loaded from ODC
-        :rtype: xarray.Dataset
-        """
-        logger.info(form.get_log_step('Obtaining depth data from ODC', 0))
-
-        dc = datacube.Datacube()
-
-        if product_name not in list(dc.list_products().index):
-            raise WRTInternalError(f"{product_name} is not known in the Open Data Cube instance")
-
-        if measurements is None:
-            measurements = list(dc.list_measurements().loc[product_name].index)
-        else:
-            # Check if requested measurements are available in ODC (measurements or aliases)
-            measurements_odc = list(dc.list_measurements().loc[product_name].index)
-            aliases_odc = [alias for aliases_per_var in list(dc.list_measurements().loc[product_name]['aliases']) for
-                           alias in aliases_per_var]
-            for measurement in measurements:
-                if (measurement not in measurements_odc) and (measurement not in aliases_odc):
-                    raise WRTInternalError(f"{measurement} is not a valid measurement for odc product {product_name}")
-
-        res_x = 30 / 3600  # 30 arc seconds to degrees
-        res_y = 30 / 3600  # 30 arc seconds to degrees
-        query = {'resolution': (res_x, res_y), 'align': (res_x / 2, res_y / 2),
-                 'latitude': (self.map_size.lat1, self.map_size.lat2),
-                 'longitude': (self.map_size.lon1, self.map_size.lon2), 'output_crs': 'EPSG:4326',
-                 'measurements': measurements}
-        ds_datacube = dc.load(product=product_name, **query).drop('time')
-        if self._has_scaling(ds_datacube):
-            ds_datacube = self._scale(ds_datacube)
-        # Note: if depth_path already exists, the file will be overwritten!
-        self._to_netcdf(ds_datacube, depth_path)
-        mapping = builtin_mapping(self.DEPTH_MAPPING)
-        write_mapping(mapping, mapping_path_for_file(depth_path))
-        return normalise(ds_datacube, mapping, variable_catalogue(), [self.DEPTH_VARIABLE]).load()
-
-    def load_data_automatic(self, depth_path):
-        """
-        Load data from NCEI
-
-        :param depth_path: Path to where depth data should be written to
-        :type depth_path: str
-        :return: canonical depth data read from the downloaded file
-        :rtype: xarray.Dataset
-        """
-        logger.info(form.get_log_step('Automatic download of depth data', 0))
-
-        boundary_map = self.map_size.get_widened_map(1)
-        subset = BoxSubset(
-            latitude=slice(boundary_map.lat1, boundary_map.lat2),
-            longitude=slice(boundary_map.lon1, boundary_map.lon2),
-        )
-
-        # Note: if depth_path already exists, the file will be overwritten!
-        downloader = get_downloader("etopo", chunks={"latitude": "100MB", "longitude": "100MB"})
-        downloader.save_to_file(depth_path, subset=subset)
-        mapping = builtin_mapping(self.DEPTH_MAPPING)
-        write_mapping(mapping, mapping_path_for_file(depth_path))
-        return open_environmental_file(depth_path, [self.DEPTH_VARIABLE], mapping=mapping, lazy=False)
-
-    def load_data_from_file(self, depth_path):
-        """
-        Load depth data from given file
-
-        The file is read with the mapping next to it (see ``open_environmental_file``) and loaded into memory for fast
-        point queries.
-
-        :param depth_path: Path to the depth data
-        :type depth_path: str
-        :return: canonical depth data
-        :rtype: xarray.Dataset
-        """
-
-        # FIXME: if this loads the whole file into memory, apply subsetting already here
-        # FIXME: can we delete the chunks for figure generation completely?
-        logger.info(form.get_log_step(f'Downloading depth data from file: {depth_path}', 0))
-        return open_environmental_file(depth_path, [self.DEPTH_VARIABLE], lazy=False)
+    @property
+    def depth_data(self) -> xr.Dataset:
+        """Depth data as dataset with the variable ``DEPTH_VARIABLE`` (for figures)."""
+        return self.env.field(self.DEPTH_VARIABLE).to_dataset()
 
     def set_draught(self, depth):
         self.min_depth = depth
@@ -698,8 +573,8 @@ class WaterDepth(NegativeContraint):
         return return_value
 
     def check_depth(self, lat, lon, time):
-        points = np.column_stack([np.ravel(lat), np.ravel(lon)])
-        self.current_depth = self._interpolator(points).reshape(np.shape(lat))
+        depth = self.env.sample([self.DEPTH_VARIABLE], lat, lon, method='linear')[self.DEPTH_VARIABLE]
+        self.current_depth = depth.value
 
     def print_info(self):
         logger.info(form.get_log_step("minimum water depth=" + str(self.min_depth) + "m", 1))
@@ -762,37 +637,6 @@ class WaterDepth(NegativeContraint):
         plt.title("")
 
         return fig, ax
-
-    def _has_scaling(self, dataset):
-        """
-        Check if any of the included data variables has a scale_factor or add_offset
-
-        :param dataset: Dataset that should be checked on scaling
-        :type dataset: xarray.Dataset
-        :return: If dataset has scaling
-        :rtype: bool
-        """
-
-        for var in dataset.data_vars:
-            if 'scale_factor' in dataset[var].attrs or 'add_offset' in dataset[var].attrs:
-                return True
-        return False
-
-    def _scale(self, dataset):
-        # FIXME: decode_cf also scales the nodata values, e.g. -32767 -> -327.67
-        return xr.decode_cf(dataset)
-
-    def _to_netcdf(self, dataset, file_out):
-        """
-        Customized method to fix 'AttributeError: NetCDF: String match to name in use' error
-        References:
-            - https://github.com/pydata/xarray/issues/2822
-            - https://github.com/Unidata/netcdf4-python/issues/1020
-        """
-
-        if '_NCProperties' in dataset.attrs:
-            del dataset.attrs['_NCProperties']
-        dataset.to_netcdf(file_out)
 
 
 class StayOnMap(NegativeContraint):

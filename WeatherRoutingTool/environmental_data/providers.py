@@ -26,7 +26,7 @@ from WeatherRoutingTool.environmental_data.files import open_environmental_file,
 from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider
 from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, mapping_path_for_file, write_mapping
 from WeatherRoutingTool.environmental_data.normaliser import normalise
-from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.utils.plugins import PROVIDER_ENTRY_POINT_GROUP, load_plugin
 from WeatherRoutingTool.utils.unit_conversion import round_time
@@ -98,7 +98,8 @@ class FileProvider(EnvironmentalDataProvider):
         for path, ds in zip(self.paths, self._datasets):
             names = [name for name in ds.data_vars if name in variables]
             if names:
-                logger.info(form.get_log_step(f'Reading {", ".join(names)} from file: {path}', 1))
+                logger.info(form.get_log_step(f'Reading environmental data from file: {path}', 1))
+                logger.debug(form.get_log_step(f'variables: {", ".join(names)}', 2))
                 loaded.append(ds[names].load())
         return loaded
 
@@ -336,3 +337,34 @@ def get_provider(name: str, **kwargs) -> EnvironmentalDataProvider:
     provider_class = load_plugin(name, PROVIDER_ENTRY_POINT_GROUP, 'environmental data provider',
                                  base_class=EnvironmentalDataProvider)
     return provider_class(**kwargs)
+
+
+# FIXME: check if this should be kept
+#: minimum time resolution of the weather data in hours
+MIN_TIME_RESOLUTION = 3
+
+
+def provider_from_config(config) -> Optional[EnvironmentalDataProvider]:
+    """
+    Create the provider of a routing run from the configuration.
+
+    For now this is always the ``download`` provider: the files ``WEATHER_DATA`` and ``DEPTH_DATA`` are read if they
+    exist and downloaded otherwise. Weather data is downloaded for ``DEFAULT_MAP`` and the time range from
+    ``forecast_time_range`` (``DEPARTURE_TIME``, ``TIME_FORECAST``, ``DELTA_TIME_FORECAST``). Files of data that is
+    not used (data mode ``'skip'``) are ignored.
+
+    :param config: validated configuration
+    :type config: WeatherRoutingTool.config.Config
+    :return: provider, or None if neither weather nor depth data is used
+    :rtype: EnvironmentalDataProvider or None
+    :raises WRTConfigError: if the time resolution is below ``MIN_TIME_RESOLUTION``
+    """
+    weather_path = config.WEATHER_DATA if config._DATA_MODE_WEATHER != 'skip' else None
+    depth_path = config.DEPTH_DATA if config._DATA_MODE_DEPTH != 'skip' else None
+    if weather_path is None and depth_path is None:
+        return None
+    if config.DELTA_TIME_FORECAST < MIN_TIME_RESOLUTION:
+        raise WRTConfigError(f"Time resolution of the weather data below {MIN_TIME_RESOLUTION} h not possible")
+    time_start, time_end = forecast_time_range(config.DEPARTURE_TIME, config.TIME_FORECAST,
+                                               config.DELTA_TIME_FORECAST)
+    return DownloadProvider(weather_path, depth_path, Map(*config.DEFAULT_MAP), time_start, time_end)

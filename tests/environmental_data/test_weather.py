@@ -1,6 +1,3 @@
-import os
-import shutil
-import warnings
 from datetime import datetime
 
 import numpy as np
@@ -9,10 +6,9 @@ import pytest
 import xarray as xr
 
 import WeatherRoutingTool.environmental_data.combinator as combinator_module
-from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.utils.errors import WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.environmental_data import WeatherCombinator, WeatherCommunicator
+from WeatherRoutingTool.environmental_data import WeatherCombinator
 from WeatherRoutingTool.environmental_data.utils import get_theta_from_uv, get_u, get_v
 
 
@@ -228,72 +224,6 @@ def test_combine_downloads_all_providers(monkeypatch, provider_datasets):
     assert {'VHM0', 'thetao', 'utotal', 'Temperature_surface'} <= set(ds.data_vars)
 
 
-# ---------------------------------------------------------------------------------------------------------------------
-# WeatherCommunicator
-# ---------------------------------------------------------------------------------------------------------------------
-def test_communicator_fake_writes_and_reads_file(tmp_path):
-    """
-    Test that fake weather data is written with its mapping and provided as canonical variables.
-    """
-    file_path = tmp_path / 'fake_weather.nc'
-    wt = WeatherCommunicator('fake', file_path, datetime(2025, 1, 1, 0), 12, 3, Map(50, 0, 51, 1),
-                             var_dict={'VHM0': 1.5, 'Temperature_surface': 283.15})
-
-    assert file_path.exists()
-    assert (tmp_path / 'fake_weather.mapping.yaml').exists()
-    assert (tmp_path / 'fake_weather_reduced.nc').exists()
-    assert len(wt.ds['time']) == wt.time_steps + 1
-    assert set(wt.ds.data_vars) == set(ENVIRONMENT_VARIABLES)
-    assert float(wt.ds['sea_surface_wave_significant_height'].mean()) == pytest.approx(1.5)
-    assert float(wt.ds['surface_temperature'].mean()) == pytest.approx(10.0, abs=1e-4)  # K -> °C
-    assert wt.ds['sea_surface_wave_significant_height'].dims == ('time', 'latitude', 'longitude')
-
-
-def test_communicator_from_file(tmp_path):
-    """
-    Test that a file written by the WRT is read again with the mapping next to it (no legacy fallback).
-    """
-    file_path = tmp_path / 'weather.nc'
-    WeatherCommunicator('fake', file_path, datetime(2025, 1, 1, 0), 12, 3, Map(50, 0, 51, 1))
-
-    with warnings.catch_warnings():
-        warnings.simplefilter('error', DeprecationWarning)
-        wt = WeatherCommunicator('from_file', file_path, datetime(2025, 1, 1, 0), 12, 3, Map(50, 0, 51, 1))
-    assert set(wt.ds.data_vars) == set(ENVIRONMENT_VARIABLES)
-
-
-def test_communicator_from_file_without_mapping(data_dir, tmp_path):
-    """
-    Test that a weather file in the former WRT layout without a mapping is read with the deprecated fallback.
-    """
-    file_path = shutil.copy(os.path.join(data_dir, 'tests_weather_data.nc'), tmp_path)  # without the mapping
-    with pytest.warns(DeprecationWarning, match='deprecated mapping'):
-        wt = WeatherCommunicator('from_file', file_path, datetime(2025, 4, 1, 12), 12, 3, Map(38, 2, 40, 10))
-    assert set(wt.ds.data_vars) == set(ENVIRONMENT_VARIABLES)
-
-
-def test_communicator_automatic_uses_combinator(monkeypatch, tmp_path, provider_datasets):
-    calls = {}
-
-    def fake_combine(self, time_start, time_end, bbox, providers=None):
-        calls['bbox'] = bbox
-        calls['providers'] = providers
-        return self.combine_datasets(provider_datasets)
-
-    monkeypatch.setattr(WeatherCombinator, 'combine', fake_combine)
-    file_path = tmp_path / 'weather.nc'
-    wt = WeatherCommunicator('automatic', file_path, datetime(2025, 1, 1, 0), 6, 3, Map(50, 0, 52, 2),
-                             providers={'cmems_wave': None, 'gfs': None})
-
-    assert file_path.exists()
-    assert calls['bbox'].get_var_tuple() == (49, 53, -1, 3)  # map widened by 1°
-    assert calls['providers'] == {'cmems_wave': None, 'gfs': None}
-    assert (tmp_path / 'weather.mapping.yaml').exists()
-    # only the variables of the requested providers (thetao of cmems_physics is dropped)
-    assert set(wt.ds.data_vars) == {'sea_surface_wave_significant_height', 'surface_temperature'}
-    assert float(wt.ds['surface_temperature'].mean()) == pytest.approx(280.0 - 273.15, abs=1e-4)
-
-
 def test_combinator_mapping():
     """
     Test that every provider of the combinator has a built-in mapping with the same name.
@@ -303,14 +233,3 @@ def test_combinator_mapping():
         provider_mapping = WeatherCombinator.mapping([name])
         assert set(spec['variables']) <= set(provider_mapping.variables), name
         assert set(provider_mapping.variables) <= set(mapping.variables)
-
-
-@pytest.mark.parametrize("data_mode", ['skip', 'unknown'])
-def test_communicator_unknown_mode(tmp_path, data_mode):
-    with pytest.raises(WRTAPIError):
-        WeatherCommunicator(data_mode, tmp_path / 'weather.nc', datetime(2025, 1, 1), 12, 3, Map(50, 0, 51, 1))
-
-
-def test_communicator_time_resolution_too_small(tmp_path):
-    with pytest.raises(WRTAPIError):
-        WeatherCommunicator('fake', tmp_path / 'weather.nc', datetime(2025, 1, 1), 12, 1, Map(50, 0, 51, 1))

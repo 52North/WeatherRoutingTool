@@ -40,6 +40,14 @@ WeatherRoutingTool.routeparams module
    :undoc-members:
    :show-inheritance:
 
+WeatherRoutingTool.routing\_setup module
+----------------------------------------
+
+.. automodule:: WeatherRoutingTool.routing_setup
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 WeatherRoutingTool.test\_maripower\_settings\_for\_different\_courses module
 ----------------------------------------------------------------------------
 
@@ -52,14 +60,6 @@ WeatherRoutingTool.test\_maripower\_settings\_for\_specific\_route module
 -------------------------------------------------------------------------
 
 .. automodule:: WeatherRoutingTool.test_maripower_settings_for_specific_route
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-WeatherRoutingTool.weather\_factory module
-------------------------------------------
-
-.. automodule:: WeatherRoutingTool.weather_factory
    :members:
    :undoc-members:
    :show-inheritance:

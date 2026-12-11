@@ -62,7 +62,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 16.3890380859375,
+                    "value": 16.389020919799805,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -137,7 +137,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 16.222381591796875,
+                    "value": 16.222368240356445,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -212,7 +212,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 16.38616943359375,
+                    "value": 16.38617706298828,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -287,7 +287,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 16.37506103515625,
+                    "value": 16.375064849853516,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -362,7 +362,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.620574951171875,
+                    "value": 15.62057876586914,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -437,7 +437,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.34283447265625,
+                    "value": 15.342814445495605,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -512,7 +512,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.416656494140625,
+                    "value": 15.416640281677246,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -587,7 +587,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.51861572265625,
+                    "value": 15.518619537353516,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -662,7 +662,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.385284423828125,
+                    "value": 15.385278701782227,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -737,7 +737,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.48236083984375,
+                    "value": 15.482368469238281,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -812,7 +812,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.504608154296875,
+                    "value": 15.504602432250977,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -887,7 +887,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.762664794921875,
+                    "value": 15.76266860961914,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -962,7 +962,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.8515625,
+                    "value": 15.851556777954102,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1037,7 +1037,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.91351318359375,
+                    "value": 15.913493156433105,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1112,7 +1112,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.56683349609375,
+                    "value": 15.566827774047852,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1187,7 +1187,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.33349609375,
+                    "value": 15.333479881286621,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1262,7 +1262,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.290802001953125,
+                    "value": 15.29080581665039,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1337,7 +1337,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.35748291015625,
+                    "value": 15.357477188110352,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1412,7 +1412,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 15.301910400390625,
+                    "value": 15.301918029785156,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1487,7 +1487,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 14.75,
+                    "value": 14.749994277954102,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1562,7 +1562,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 14.850006103515625,
+                    "value": 14.850000381469727,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {
@@ -1637,7 +1637,7 @@
                     "unit": ""
                 },
                 "surface_temperature": {
-                    "value": 14.683319091796875,
+                    "value": 14.68332290649414,
                     "unit": "deg_C"
                 },
                 "eastward_wind": {

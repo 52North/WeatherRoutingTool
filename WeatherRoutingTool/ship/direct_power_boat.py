@@ -79,7 +79,6 @@ class DirectPowerBoat(Boat):
         self.fuel_rate = ship_config.BOAT_FUEL_RATE * u.gram / (u.kiloWatt * u.hour)
         self.fuel_rate = self.fuel_rate.to(u.kg / (u.Watt * u.second))
 
-        self.weather_path = str(ship_config.WEATHER_DATA)
         self.air_mass_density = ship_config.AIR_MASS_DENSITY * u.kg / (u.meter * u.meter * u.meter)
 
     def print_init(self):

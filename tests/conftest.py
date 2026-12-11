@@ -5,6 +5,9 @@ from WeatherRoutingTool.algorithms.isobased import IsoBased
 from WeatherRoutingTool.algorithms.isofuel import IsoFuel
 from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.constraints.constraints import ConstraintPars, ConstraintsList
+from WeatherRoutingTool.environmental_data.providers import FileProvider
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
+from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 
@@ -35,6 +38,21 @@ def config_dir():
     dirname = os.path.dirname(__file__)
     CONFIG_DIR = os.path.join(dirname, "configs")
     return CONFIG_DIR
+
+
+@pytest.fixture(scope="session")
+def weather_service(data_dir):
+    """
+    Environmental data service with the test weather data (``tests_weather_data.nc``), set up with the variables of
+    the ship models (``ENVIRONMENT_VARIABLES``).
+
+    :return: environmental data service
+    :rtype: EnvironmentalDataService
+    """
+    env = EnvironmentalDataService(FileProvider(os.path.join(data_dir, 'tests_weather_data.nc')))
+    env.request(ENVIRONMENT_VARIABLES, 'tests')
+    env.setup()
+    return env
 
 
 def pytest_addoption(parser):
@@ -77,7 +95,7 @@ def isofuel_single_route_config(config_dir):
 
 
 @pytest.fixture()
-def direct_power_boat(config_dir, data_dir):
+def direct_power_boat(config_dir, data_dir, weather_service):
     """
     Generate typical direct power ship object.
 
@@ -88,7 +106,7 @@ def direct_power_boat(config_dir, data_dir):
 
     shipconfig = ShipConfig.assign_config(path=configpath)
     pol = DirectPowerBoat(shipconfig)
-    pol.weather_path = os.path.join(data_dir, 'tests_weather_data.nc')
+    pol.set_environment(weather_service)
     pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
     pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')
     pol.load_data()
@@ -96,7 +114,7 @@ def direct_power_boat(config_dir, data_dir):
 
 
 @pytest.fixture()
-def direct_power_boat_manual(config_dir, data_dir):
+def direct_power_boat_manual(config_dir, data_dir, weather_service):
     """
     Fixture for generating a DirectPowerBoat with test weather, courses and depth data using manual configuration.
 
@@ -112,7 +130,7 @@ def direct_power_boat_manual(config_dir, data_dir):
 
     shipconfig = ShipConfig.assign_config(path=configpath)
     pol = DirectPowerBoat(shipconfig)
-    pol.weather_path = os.path.join(data_dir, 'tests_weather_data.nc')
+    pol.set_environment(weather_service)
     pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
     pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')
     pol.load_data()

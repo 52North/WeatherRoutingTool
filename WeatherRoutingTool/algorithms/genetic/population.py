@@ -11,7 +11,7 @@ from geographiclib.geodesic import Geodesic
 from pymoo.core.sampling import Sampling
 from skimage.graph import route_through_array
 
-from WeatherRoutingTool.environmental_data import WeatherCommunicator
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
@@ -20,6 +20,9 @@ from WeatherRoutingTool.algorithms.genetic import utils
 from WeatherRoutingTool.utils.errors import WRTConfigError, GeneticInitialPopulationError
 from WeatherRoutingTool.algorithms.genetic.patcher import PatchFactory
 from WeatherRoutingTool.algorithms.gcrslider import GcrSliderAlgorithm
+
+#: variable whose grid is used by the population type 'grid_based'
+GRID_VARIABLE = 'sea_surface_wave_significant_height'
 
 logger = logging.getLogger("WRT.genetic.population")
 
@@ -514,13 +517,8 @@ class PopulationFactory:
             config: Config,
             boat: Boat,
             constraints_list: ConstraintsList,
-            wt: WeatherCommunicator,
+            env: EnvironmentalDataService,
     ) -> Population:
-
-        # wave height grid
-        lat_res, lon_res = 1, 1
-        wave_height = wt.ds['sea_surface_wave_significant_height'].isel(time=0)
-        wave_height = wave_height[::lat_res, ::lon_res]
 
         # population
         population_type = config.GENETIC_POPULATION_TYPE
@@ -528,6 +526,8 @@ class PopulationFactory:
 
         match population_type:
             case "grid_based":
+                # wave height grid (requested by GeneticAlgorithm.request_environment)
+                wave_height = env.field(GRID_VARIABLE).isel(time=0)
                 return GridBasedPopulation(
                     config=config,
                     grid=wave_height,

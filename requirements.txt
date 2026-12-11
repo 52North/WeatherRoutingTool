@@ -1,7 +1,6 @@
 astropy
 cartopy>0.20.0
 dask
-datacube
 geographiclib
 geopandas
 geovectorslib@git+https://github.com/52North/geovectors

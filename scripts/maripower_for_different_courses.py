@@ -20,15 +20,18 @@ from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.utils.graphics import get_figure_path
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.ship.ship import Tanker
-from WeatherRoutingTool.weather_factory import WeatherFactory
+from WeatherRoutingTool.environmental_data.providers import SyntheticProvider, forecast_time_range
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
+from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 
 
 def run_maripower_test_scenario(config_obj, calmfactor, windfactor, wavefactor, waypoint_dict, maripower_scenario,
-                                weather_scenario):
+                                weather_scenario, env):
     boat = Tanker(config_obj)
     boat.set_ship_property('WindForcesFactor', windfactor)
     boat.set_ship_property('WaveForcesFactor', wavefactor)
     boat.set_ship_property('CalmWaterFactor', calmfactor)
+    boat.set_environment(env)
 
     print('Running scenario for ' + weather_scenario + ' with maripower setting ' + maripower_scenario)
 
@@ -186,9 +189,11 @@ if __name__ == "__main__":
     maripower_test_scenarios_wave = {'original': 1., '95perc_calm': 1., '105perc_calm': 1., '80perc_wind': 1.,
                                      '120perc_wind': 1., '80perc_wave': 0.8, '120perc_wave': 1.2}
 
-    wt = WeatherFactory.get_weather(data_mode=config.DATA_MODE, file_path=windfile, departure_time=departure_time,
-                                    time_forecast=time_forecast, time_resolution=time_resolution,
-                                    default_map=default_map, var_dict=var_dict, coord_res=coord_res)
+    env = EnvironmentalDataService(SyntheticProvider(
+        default_map, *forecast_time_range(departure_time, time_forecast, time_resolution), time_res=time_resolution,
+        coord_res=coord_res, var_dict=var_dict, weather_path=windfile))
+    env.request(ENVIRONMENT_VARIABLES, 'script')
+    env.setup()
     # fig, ax = plt.subplots(figsize=(12, 7))
     # wt.plot_weather_map(fig, ax, "2023-08-16T12:00:00", "wind")
 
@@ -215,7 +220,7 @@ if __name__ == "__main__":
             maripower_test_scenarios_wind[key],
             maripower_test_scenarios_wave[key],
             waypoint_dict,
-            key, weather_type)
+            key, weather_type, env)
 
     plt.rcParams['font.size'] = graphics.get_standard('font_size')
 

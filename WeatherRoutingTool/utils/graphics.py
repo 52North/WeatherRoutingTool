@@ -208,7 +208,7 @@ def generate_basemap(
         title='',
         show_depth=True,
         show_gcr=False,
-        wt=None,
+        env=None,
         wt_timestamp=None,
         zlim=None
 ):
@@ -222,7 +222,7 @@ def generate_basemap(
     :param title: optional figure title
     :param show_depth: show depth on map
     :param show_gcr: show gcr on map
-    :param wt: show weather data
+    :param env: environmental data service with the wind requested; if given, the wind is shown
     :param wt_timestamp: timestamp of weather data
     :param zlim: z-axis limit of wind speed when plotting weather data
     '''
@@ -270,20 +270,18 @@ def generate_basemap(
 
         fig.subplots_adjust(left=0.1, right=1.2, bottom=0, top=1, wspace=0, hspace=0)
 
-    if wt is not None:
+    if env is not None:
         time = datetime.datetime.strptime(wt_timestamp, '%Y-%m-%dT%H:%MZ')
 
         # plot windspeed
-        u = wt.ds['eastward_wind'].sel(
+        u = env.field('eastward_wind', time=time).sel(
             latitude=slice(min_lat, max_lat),
             longitude=slice(min_lon, max_lon),
         )
-        u = u.sel(time=time, method='nearest')
-        v = wt.ds['northward_wind'].sel(
+        v = env.field('northward_wind', time=time).sel(
             latitude=slice(min_lat, max_lat),
             longitude=slice(min_lon, max_lon),
         )
-        v = v.sel(time=time, method='nearest')
         windspeed = np.sqrt(u ** 2 + v ** 2)
 
         zmin, zmax = (2, 12) if zlim is None else zlim
@@ -300,8 +298,8 @@ def generate_basemap(
 
         # plot wind barbs
         stride = 10
-        lons = wt.ds["longitude"].sel(longitude=slice(min_lon, max_lon)).values[::stride]
-        lats = wt.ds["latitude"].sel(latitude=slice(min_lat, max_lat)).values[::stride]
+        lons = u["longitude"].values[::stride]
+        lats = u["latitude"].values[::stride]
         u_wind = u.values[::stride, ::stride]
         v_wind = v.values[::stride, ::stride]
         lon_2d, lat_2d = np.meshgrid(lons, lats)
