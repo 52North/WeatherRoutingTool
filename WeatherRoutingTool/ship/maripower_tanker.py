@@ -329,6 +329,23 @@ class MariPowerTanker(Boat):
 
         return ship_state, env
 
+    def required_environment(self):
+        # mariPower reads these variables itself from the weather file (see weather_adapter); declaring them makes
+        # sure that they are available (e.g. downloaded) and checked at startup
+        return (
+            'sea_surface_wave_from_direction',
+            'sea_surface_wave_period_at_variance_spectral_density_maximum',
+            'sea_surface_wave_significant_height',
+            'northward_sea_water_velocity',
+            'eastward_sea_water_velocity',
+            'air_pressure_at_mean_sea_level',
+            'sea_water_temperature',
+            'sea_water_salinity',
+            'surface_temperature',
+            'eastward_wind',
+            'northward_wind',
+        )
+
     def provided_outputs(self):
         return ['fuel_rate', 'speed', 'power', 'rpm', 'r_wind', 'r_calm', 'r_waves', 'r_shallow', 'r_roughness',
                 'status', 'message']

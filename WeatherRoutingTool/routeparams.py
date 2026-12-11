@@ -20,7 +20,7 @@ import WeatherRoutingTool.utils.unit_conversion as units
 import WeatherRoutingTool.utils as utils
 import WeatherRoutingTool.utils.graphics as graphics
 import WeatherRoutingTool.utils.formatting as form
-from WeatherRoutingTool.utils.errors import WRTAPIError
+from WeatherRoutingTool.utils.errors import WRTAPIError, WRTInternalError
 from WeatherRoutingTool.utils.formatting import NumpyArrayEncoder
 from WeatherRoutingTool.environmental_data.catalogue import get_variable, variable_catalogue
 from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
@@ -736,6 +736,33 @@ class RouteParams:
         times = np.array(self.starttime_per_step, dtype='datetime64[ns]')
         delta_times = np.diff(times) / np.timedelta64(1, 's') * u.second
         return (dists / delta_times).to(u.meter / u.second)
+
+    def complete_environment(self, env):
+        """
+        Add the environmental variables of the routing run that are missing in ``environment_per_step``.
+
+        The consumption model only samples the variables it needs (``Boat.required_environment``). For the route
+        output, the variables that other modules requested from the environmental data service (constraints,
+        algorithm, graphics) are sampled once at the start point of every step (nearest grid point in time and
+        space, like the consumption model). The existing values are kept; they need to belong to the points of this
+        route, i.e. have one value per step.
+
+        :param env: environmental data service of the run, already set up
+        :type env: WeatherRoutingTool.environmental_data.service.EnvironmentalDataService
+        :raises WRTInternalError: if the existing environmental values do not have one value per step
+        """
+        n_steps = self.count + 1
+        existing = self.environment_per_step
+        if len(existing) > 0 and existing.shape != (n_steps,):
+            raise WRTInternalError(f"The environmental values of route '{self.route_type}' have the shape "
+                                   f"{existing.shape}, expected one value per step ({n_steps},)")
+        missing = [name for name in env.requested_variables if name not in existing]
+        if not missing:
+            return
+        sampled = env.sample(missing, self.lats_per_step[:n_steps], self.lons_per_step[:n_steps],
+                             self.starttime_per_step[:n_steps])
+        self.environment_per_step = EnvironmentAlongRoute({**dict(existing.items()), **dict(sampled.items())},
+                                                          existing.meta)
 
     def set_ship_state(self, ship_state, environment=None):
         self.ship_state_per_step = ship_state

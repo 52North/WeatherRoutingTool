@@ -16,23 +16,6 @@ from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError
 
 logger = logging.getLogger('WRT.ship')
 
-# Canonical variables (variable catalogue) that a consumption model needs by default (see
-# Boat.required_environment).
-# ToDo: let every consumption model declare its own variables (migration step 3)
-ENVIRONMENT_VARIABLES = (
-    'sea_surface_wave_from_direction',
-    'sea_surface_wave_period_at_variance_spectral_density_maximum',
-    'sea_surface_wave_significant_height',
-    'northward_sea_water_velocity',
-    'eastward_sea_water_velocity',
-    'air_pressure_at_mean_sea_level',
-    'sea_water_temperature',
-    'sea_water_salinity',
-    'surface_temperature',
-    'eastward_wind',
-    'northward_wind',
-)
-
 
 class Boat(ABC):
     """
@@ -64,16 +47,18 @@ class Boat(ABC):
         self.draught_fore = ship_config.BOAT_DRAUGHT_FORE * u.meter
         self.fuel_type = ship_config.BOAT_FUEL_TYPE
 
+    @abstractmethod
     def required_environment(self) -> tuple[str, ...]:
         """Return the canonical names of the environmental variables the consumption model needs.
 
-        They are requested from the ``EnvironmentalDataService`` in ``set_environment`` and sampled along the
-        route by ``evaluate_weather``. Override this in models that need other variables or none.
+        They are requested from the ``EnvironmentalDataService`` in ``set_environment``; if the configured provider
+        does not offer one of them, the WRT stops at startup. A model that does not use environmental data returns
+        an empty tuple.
 
         :return: canonical names (variable catalogue)
         :rtype: tuple[str, ...]
         """
-        return ENVIRONMENT_VARIABLES
+        raise NotImplementedError()
 
     def set_environment(self, env: EnvironmentalDataService, requested_by: str = None):
         """Set the environmental data service and request the variables of ``required_environment``.
@@ -199,10 +184,13 @@ class Boat(ABC):
         :return: environmental values with canonical names and catalogue units
         :rtype: EnvironmentAlongRoute
         """
+        variables = self.required_environment()
+        if not variables:
+            return EnvironmentAlongRoute()
         if self.env is None:
             raise WRTInternalError(f"No environmental data set for ship model '{type(self).__name__}' "
                                    "(see Boat.set_environment)")
-        return self.env.sample(self.required_environment(), lats, lons, time)
+        return self.env.sample(variables, lats, lons, time)
 
     def load_data(self):
         """Optional hook to (re)load vessel-specific data.

@@ -29,6 +29,18 @@
                     "value": 35153.00524181282,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -3.162076473236084,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 0.8776047229766846,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.47999998927116394,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 42.67000198364258,
                     "unit": "deg"
@@ -37,41 +49,9 @@
                     "value": 5.449999809265137,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.47999998927116394,
+                "sea_floor_depth": {
+                    "value": 2746.5,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.007809191010892391,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.07421808689832687,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101049.640625,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.548480987548828,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.037030864506959915,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 16.389020919799805,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -3.162076473236084,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 0.8776047229766846,
-                    "unit": "m / s"
                 }
             },
             "id": 0
@@ -104,6 +84,18 @@
                     "value": 35460.695464140386,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -3.2265210151672363,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 0.04204916954040527,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.5199999809265137,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 37.60000228881836,
                     "unit": "deg"
@@ -112,41 +104,9 @@
                     "value": 5.5,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.5199999809265137,
+                "sea_floor_depth": {
+                    "value": 2777.0,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.23925751447677612,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.09668003022670746,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101054.828125,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.543447494506836,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.037069689482450485,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 16.222368240356445,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -3.2265210151672363,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 0.04204916954040527,
-                    "unit": "m / s"
                 }
             },
             "id": 1
@@ -179,6 +139,18 @@
                     "value": 34138.65869781497,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -3.012721061706543,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 0.3502783179283142,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.550000011920929,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 28.910003662109375,
                     "unit": "deg"
@@ -187,41 +159,9 @@
                     "value": 5.789999961853027,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.550000011920929,
+                "sea_floor_depth": {
+                    "value": 2826.75,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.22363325953483582,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.05078146979212761,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100840.1484375,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.695327758789062,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.037164490669965744,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 16.38617706298828,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -3.012721061706543,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 0.3502783179283142,
-                    "unit": "m / s"
                 }
             },
             "id": 2
@@ -254,6 +194,18 @@
                     "value": 29017.046521983455,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -2.2082765102386475,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -1.3130550384521484,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.6299999952316284,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 21.130002975463867,
                     "unit": "deg"
@@ -262,41 +214,9 @@
                     "value": 6.139999866485596,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.6299999952316284,
+                "sea_floor_depth": {
+                    "value": 2794.25,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.030273862183094025,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": 0.06249941140413284,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100847.5546875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.645742416381836,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03704575449228287,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 16.375064849853516,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -2.2082765102386475,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -1.3130550384521484,
-                    "unit": "m / s"
                 }
             },
             "id": 3
@@ -329,6 +249,18 @@
                     "value": 27053.6461134659,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -1.8556673526763916,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -2.3968045711517334,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.6399999856948853,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 11.660003662109375,
                     "unit": "deg"
@@ -337,41 +269,9 @@
                     "value": 6.389999866485596,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.6399999856948853,
+                "sea_floor_depth": {
+                    "value": 2802.25,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.18359313905239105,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.03906279802322388,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100827.3671875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.422035217285156,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.036858104169368744,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.62057876586914,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -1.8556673526763916,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -2.3968045711517334,
-                    "unit": "m / s"
                 }
             },
             "id": 4
@@ -404,6 +304,18 @@
                     "value": 25714.624318799364,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -1.5956672430038452,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -3.6256935596466064,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.7099999785423279,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 6.760004043579102,
                     "unit": "deg"
@@ -412,41 +324,9 @@
                     "value": 6.559999942779541,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.7099999785423279,
+                "sea_floor_depth": {
+                    "value": 2821.75,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.08203177899122238,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": 0.13866834342479706,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100838.171875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.229076385498047,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.036953169852495193,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.342814445495605,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -1.5956672430038452,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -3.6256935596466064,
-                    "unit": "m / s"
                 }
             },
             "id": 5
@@ -479,6 +359,18 @@
                     "value": 65029.36506684034,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -6.767425537109375,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 2.0847129821777344,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.7299999594688416,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 3.9600038528442383,
                     "unit": "deg"
@@ -487,41 +379,9 @@
                     "value": 6.579999923706055,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.7299999594688416,
+                "sea_floor_depth": {
+                    "value": 2771.75,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.12402387708425522,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.118166483938694,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100935.515625,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.163896560668945,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03692217171192169,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.416640281677246,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -6.767425537109375,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 2.0847129821777344,
-                    "unit": "m / s"
                 }
             },
             "id": 6
@@ -554,6 +414,18 @@
                     "value": 57492.556351683226,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -5.976529121398926,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 2.837125539779663,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.7699999809265137,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 19.950002670288086,
                     "unit": "deg"
@@ -562,41 +434,9 @@
                     "value": 6.420000076293945,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.7699999809265137,
+                "sea_floor_depth": {
+                    "value": 2884.5,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.1416015774011612,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.0781257301568985,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100908.6796875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.997458457946777,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03700970113277435,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.518619537353516,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -5.976529121398926,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 2.837125539779663,
-                    "unit": "m / s"
                 }
             },
             "id": 7
@@ -629,6 +469,18 @@
                     "value": 52259.42776899452,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -5.399862766265869,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 1.9782367944717407,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.7999999523162842,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 17.910003662109375,
                     "unit": "deg"
@@ -637,41 +489,9 @@
                     "value": 6.420000076293945,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.7999999523162842,
+                "sea_floor_depth": {
+                    "value": 2905.0,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.13378934562206268,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": 0.008790168911218643,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100928.6328125,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.922452926635742,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.037305306643247604,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.385278701782227,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -5.399862766265869,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 1.9782367944717407,
-                    "unit": "m / s"
                 }
             },
             "id": 8
@@ -704,6 +524,18 @@
                     "value": 56630.78141564064,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -5.933234691619873,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 1.6719251871109009,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.8399999737739563,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 37.51000213623047,
                     "unit": "deg"
@@ -712,41 +544,9 @@
                     "value": 6.230000019073486,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.8399999737739563,
+                "sea_floor_depth": {
+                    "value": 2843.0,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.13281188905239105,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.01269492320716381,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100799.7890625,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.73282241821289,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03736370429396629,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.482368469238281,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -5.933234691619873,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 1.6719251871109009,
-                    "unit": "m / s"
                 }
             },
             "id": 9
@@ -779,6 +579,18 @@
                     "value": 48074.931852824775,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -4.663234710693359,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 1.7963697910308838,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.8499999642372131,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 32.900001525878906,
                     "unit": "deg"
@@ -787,41 +599,9 @@
                     "value": 6.21999979019165,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.8499999642372131,
+                "sea_floor_depth": {
+                    "value": 2849.75,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.03125,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": 0.126953125,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100828.671875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.719659805297852,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.0374075286090374,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.504602432250977,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -4.663234710693359,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 1.7963697910308838,
-                    "unit": "m / s"
                 }
             },
             "id": 10
@@ -854,6 +634,18 @@
                     "value": 52344.59349693666,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -4.875948429107666,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 2.469545602798462,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 1.0199999809265137,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 61.27000427246094,
                     "unit": "deg"
@@ -862,41 +654,9 @@
                     "value": 6.329999923706055,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 1.0199999809265137,
+                "sea_floor_depth": {
+                    "value": 2950.0,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.04199258238077164,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.005860108882188797,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100887.4296875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.03822898864746,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.0369734950363636,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.76266860961914,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -4.875948429107666,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 2.469545602798462,
-                    "unit": "m / s"
                 }
             },
             "id": 11
@@ -929,6 +689,18 @@
                     "value": 46823.21189719896,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -5.621503829956055,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 3.9373233318328857,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 1.1200000047683716,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 63.840003967285156,
                     "unit": "deg"
@@ -937,41 +709,9 @@
                     "value": 6.559999942779541,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 1.1200000047683716,
+                "sea_floor_depth": {
+                    "value": 2849.517333984375,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.20214758813381195,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": 0.10644620656967163,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 100906.5234375,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.09005355834961,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03693269565701485,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.851556777954102,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -5.621503829956055,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 3.9373233318328857,
-                    "unit": "m / s"
                 }
             },
             "id": 12
@@ -1004,6 +744,18 @@
                     "value": 61944.86988631315,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -7.695502281188965,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 4.258658409118652,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 1.1100000143051147,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 76.97000122070312,
                     "unit": "deg"
@@ -1012,41 +764,9 @@
                     "value": 6.139999866485596,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 1.1100000143051147,
+                "sea_floor_depth": {
+                    "value": 2830.66357421875,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.053711481392383575,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": 0.021484045311808586,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101129.90625,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.163705825805664,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03689080849289894,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.913493156433105,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -7.695502281188965,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 4.258658409118652,
-                    "unit": "m / s"
                 }
             },
             "id": 13
@@ -1079,6 +799,18 @@
                     "value": 69232.74768470171,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -8.533180236816406,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 2.0108234882354736,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.9199999570846558,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 74.29000091552734,
                     "unit": "deg"
@@ -1087,41 +819,9 @@
                     "value": 6.279999732971191,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.9199999570846558,
+                "sea_floor_depth": {
+                    "value": 2700.1435546875,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.1103522926568985,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.2998047173023224,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101197.953125,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 16.093217849731445,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03706631809473038,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.566827774047852,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -8.533180236816406,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 2.0108234882354736,
-                    "unit": "m / s"
                 }
             },
             "id": 14
@@ -1154,6 +854,18 @@
                     "value": 61117.29774548445,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -7.2698469161987305,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": 0.9341569542884827,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.7699999809265137,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 59.58000183105469,
                     "unit": "deg"
@@ -1162,41 +874,9 @@
                     "value": 6.269999980926514,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.7699999809265137,
+                "sea_floor_depth": {
+                    "value": 912.5,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.15820413827896118,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.16894462704658508,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101237.3515625,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.574557304382324,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.037714287638664246,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.333479881286621,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -7.2698469161987305,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": 0.9341569542884827,
-                    "unit": "m / s"
                 }
             },
             "id": 15
@@ -1229,6 +909,18 @@
                     "value": 61664.44494952331,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -6.717658042907715,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -0.7253222465515137,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.6499999761581421,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 67.24000549316406,
                     "unit": "deg"
@@ -1237,41 +929,9 @@
                     "value": 5.940000057220459,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.6499999761581421,
+                "sea_floor_depth": {
+                    "value": 1153.25,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.04492121562361717,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.1699216067790985,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101256.8515625,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.523009300231934,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03814267739653587,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.29080581665039,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -6.717658042907715,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -0.7253222465515137,
-                    "unit": "m / s"
                 }
             },
             "id": 16
@@ -1304,6 +964,18 @@
                     "value": 51041.92183358432,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -5.874324798583984,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -0.56532222032547,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.5600000023841858,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 60.44000244140625,
                     "unit": "deg"
@@ -1312,41 +984,9 @@
                     "value": 5.799999713897705,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.5600000023841858,
+                "sea_floor_depth": {
+                    "value": 1286.25,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.05078171193599701,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.18066097795963287,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101273.78125,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.56934928894043,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.038308609277009964,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.357477188110352,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -5.874324798583984,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -0.56532222032547,
-                    "unit": "m / s"
                 }
             },
             "id": 17
@@ -1379,6 +1019,18 @@
                     "value": 45229.34451537468,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -4.895435810089111,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -0.806433379650116,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.6100000143051147,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 38.26000213623047,
                     "unit": "deg"
@@ -1387,41 +1039,9 @@
                     "value": 5.980000019073486,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.6100000143051147,
+                "sea_floor_depth": {
+                    "value": 649.0,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.06640591472387314,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.15039163827896118,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101293.453125,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.522635459899902,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.038258325308561325,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 15.301918029785156,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -4.895435810089111,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -0.806433379650116,
-                    "unit": "m / s"
                 }
             },
             "id": 18
@@ -1454,6 +1074,18 @@
                     "value": 38721.705921166205,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -3.373832941055298,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -1.5065422058105469,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.6499999761581421,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 25.42000389099121,
                     "unit": "deg"
@@ -1462,41 +1094,9 @@
                     "value": 5.730000019073486,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.6499999761581421,
+                "sea_floor_depth": {
+                    "value": 1438.5,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.04492197185754776,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.005859408527612686,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101431.3671875,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.646744728088379,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03822208568453789,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 14.749994277954102,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -3.373832941055298,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -1.5065422058105469,
-                    "unit": "m / s"
                 }
             },
             "id": 19
@@ -1529,6 +1129,18 @@
                     "value": 33270.486749942655,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -2.613832950592041,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -1.2765421867370605,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.6699999570846558,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 17.800003051757812,
                     "unit": "deg"
@@ -1537,41 +1149,9 @@
                     "value": 5.670000076293945,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.6699999570846558,
+                "sea_floor_depth": {
+                    "value": 1726.5,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": -0.01464855670928955,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.00976608693599701,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101442.4375,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.929192543029785,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.03820471093058586,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 14.850000381469727,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -2.613832950592041,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -1.2765421867370605,
-                    "unit": "m / s"
                 }
             },
             "id": 20
@@ -1604,6 +1184,18 @@
                     "value": 23614.317654915892,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": -3.388400077819824,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": -1.07111656665802,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": 0.5899999737739563,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": 13.220004081726074,
                     "unit": "deg"
@@ -1612,41 +1204,9 @@
                     "value": 5.460000038146973,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
-                    "value": 0.5899999737739563,
+                "sea_floor_depth": {
+                    "value": 2800.75,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": 0.031249936670064926,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": -0.055664028972387314,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": 101678.3359375,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": 15.733254432678223,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": 0.038198892027139664,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": 14.68332290649414,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": -3.388400077819824,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": -1.07111656665802,
-                    "unit": "m / s"
                 }
             },
             "id": 21
@@ -1679,6 +1239,18 @@
                     "value": null,
                     "unit": "N"
                 },
+                "eastward_wind": {
+                    "value": null,
+                    "unit": "m / s"
+                },
+                "northward_wind": {
+                    "value": null,
+                    "unit": "m / s"
+                },
+                "sea_surface_wave_significant_height": {
+                    "value": null,
+                    "unit": "m"
+                },
                 "sea_surface_wave_from_direction": {
                     "value": null,
                     "unit": "deg"
@@ -1687,41 +1259,9 @@
                     "value": null,
                     "unit": "s"
                 },
-                "sea_surface_wave_significant_height": {
+                "sea_floor_depth": {
                     "value": null,
                     "unit": "m"
-                },
-                "northward_sea_water_velocity": {
-                    "value": null,
-                    "unit": "m / s"
-                },
-                "eastward_sea_water_velocity": {
-                    "value": null,
-                    "unit": "m / s"
-                },
-                "air_pressure_at_mean_sea_level": {
-                    "value": null,
-                    "unit": "Pa"
-                },
-                "sea_water_temperature": {
-                    "value": null,
-                    "unit": "deg_C"
-                },
-                "sea_water_salinity": {
-                    "value": null,
-                    "unit": ""
-                },
-                "surface_temperature": {
-                    "value": null,
-                    "unit": "deg_C"
-                },
-                "eastward_wind": {
-                    "value": null,
-                    "unit": "m / s"
-                },
-                "northward_wind": {
-                    "value": null,
-                    "unit": "m / s"
                 }
             },
             "id": 22

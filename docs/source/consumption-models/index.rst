@@ -55,6 +55,10 @@ The file `__init__.py` might look similar to the following:
 
     class MyPluginBoat(Boat):
 
+        def required_environment(self):
+            # canonical names from the variable catalogue; return () if no environmental data is needed
+            return ('sea_surface_wave_significant_height', 'eastward_wind', 'northward_wind')
+
         def provided_outputs(self):
             # names from the output catalogue; model-specific outputs are declared as OutputSpec
             return ['fuel_rate', 'speed', 'power',
@@ -68,7 +72,9 @@ The file `__init__.py` might look similar to the following:
 
 A consumption model declares the outputs it provides with ``provided_outputs()``. Outputs are names from the output catalogue (`output_catalogue.yaml <https://github.com/52North/WeatherRoutingTool/blob/main/WeatherRoutingTool/ship/output_catalogue.yaml>`_), which defines their units inside the WRT and their names and units in route files. All outputs (e.g. ``fuel_rate``, ``speed``, ``power``, ``rpm``, resistances, ``status`` and ``message``) are optional. Algorithms that need an output check for it at the start of the routing: the isofuel algorithm and the fuel objective of the genetic algorithm need ``fuel_rate``. If a model does not provide ``speed``, the WRT derives it from the distance and time between the waypoints. Model-specific outputs that are not part of the catalogue are declared as ``OutputSpec``. The WRT checks the declaration when the ship is initialised. Catalogue entries can reference established vocabularies (``references``: CF standard names, symbols of the ITTC Symbols and Terminology List, Signal K paths). These references are informative and document the meaning of an output, e.g. ``r_waves`` corresponds to the ITTC symbol R_AW (added resistance in waves).
 
-``get_ship_parameters`` returns a tuple of a ``ShipState``, which contains exactly the declared outputs (use ``make_ship_state`` to create and check it), and an ``EnvironmentAlongRoute`` with the environmental values at the requested points. Environmental values have canonical names and units from the variable catalogue (`catalogue.yaml <https://github.com/52North/WeatherRoutingTool/blob/main/WeatherRoutingTool/environmental_data/catalogue.yaml>`_). A model that does not use environmental data returns an empty ``EnvironmentAlongRoute()``.
+A consumption model declares the environmental variables it needs with ``required_environment()``, as canonical names from the variable catalogue (`catalogue.yaml <https://github.com/52North/WeatherRoutingTool/blob/main/WeatherRoutingTool/environmental_data/catalogue.yaml>`_). Only the variables requested by the consumption model and the other modules (constraints, routing algorithm, graphics) are loaded. If the configured data source does not provide one of them, the WRT stops at startup. A model that does not use environmental data returns an empty tuple.
+
+``get_ship_parameters`` returns a tuple of a ``ShipState``, which contains exactly the declared outputs (use ``make_ship_state`` to create and check it), and an ``EnvironmentAlongRoute`` with the environmental values at the requested points (use ``evaluate_weather``, which samples the variables of ``required_environment``). Environmental values have canonical names and units from the variable catalogue. The route output contains all environmental variables used by the routing run, also those requested by other modules; the WRT samples them separately when the route is written.
 
 Note that it is planned to refactor the handling of the metocean data which will also affect the ship implementations. Thus, it is expected that the interface of the `Boat` class will change in the future.
 

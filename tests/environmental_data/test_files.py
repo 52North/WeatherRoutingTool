@@ -7,11 +7,14 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.environmental_data.files import open_environmental_file, write_environmental_file
 from WeatherRoutingTool.environmental_data.mapping import (builtin_mapping, load_mapping, mapping_path_for_file,
                                                            merge_mappings, parse_mapping, write_mapping)
-from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
+
+# all weather variables of the catalogue (time-dependent), as contained in the test weather files
+WEATHER_VARIABLES = [name for name, spec in variable_catalogue().items() if 'time' in spec.dims]
 
 
 def _gfs_dataset():
@@ -114,8 +117,8 @@ def test_open_legacy_depth_file(data_dir, tmp_path):
 
 
 @pytest.mark.parametrize('filename, variables', [
-    ('tests_weather_data.nc', ENVIRONMENT_VARIABLES),
-    ('reduced_testdata_weather.nc', ENVIRONMENT_VARIABLES),
+    ('tests_weather_data.nc', WEATHER_VARIABLES),
+    ('reduced_testdata_weather.nc', WEATHER_VARIABLES),
     ('tests_depth_data.nc', ['sea_floor_depth']),
     ('reduced_testdata_depth.nc', ['sea_floor_depth']),
 ])

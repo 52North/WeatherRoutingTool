@@ -5,13 +5,16 @@ from WeatherRoutingTool.algorithms.isobased import IsoBased
 from WeatherRoutingTool.algorithms.isofuel import IsoFuel
 from WeatherRoutingTool.config import Config
 from WeatherRoutingTool.constraints.constraints import ConstraintPars, ConstraintsList
+from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.environmental_data.providers import FileProvider
 from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
-from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 
 import pytest
+
+# all weather variables of the catalogue (time-dependent), as contained in the test weather files
+WEATHER_VARIABLES = [name for name, spec in variable_catalogue().items() if 'time' in spec.dims]
 
 
 @pytest.fixture(scope="session")
@@ -43,14 +46,14 @@ def config_dir():
 @pytest.fixture(scope="session")
 def weather_service(data_dir):
     """
-    Environmental data service with the test weather data (``tests_weather_data.nc``), set up with the variables of
-    the ship models (``ENVIRONMENT_VARIABLES``).
+    Environmental data service with the test weather data (``tests_weather_data.nc``), set up with all weather variables
+    of the catalogue (``WEATHER_VARIABLES``).
 
     :return: environmental data service
     :rtype: EnvironmentalDataService
     """
     env = EnvironmentalDataService(FileProvider(os.path.join(data_dir, 'tests_weather_data.nc')))
-    env.request(ENVIRONMENT_VARIABLES, 'tests')
+    env.request(WEATHER_VARIABLES, 'tests')
     env.setup()
     return env
 

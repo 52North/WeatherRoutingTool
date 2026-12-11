@@ -401,6 +401,16 @@ class DirectPowerBoat(Boat):
         P = self.power_at_sp * (Plin + self.power_at_sp) / (Plin * self.overload_factor + self.power_at_sp)
         return P
 
+    def required_environment(self):
+        # wind for the wind resistance, waves for the wave resistance (see evaluate_resistance)
+        return (
+            'eastward_wind',
+            'northward_wind',
+            'sea_surface_wave_significant_height',
+            'sea_surface_wave_from_direction',
+            'sea_surface_wave_period_at_variance_spectral_density_maximum',
+        )
+
     def provided_outputs(self):
         # the wave resistance is not provided as it is not yet implemented (see get_wave_resistance)
         return ['fuel_rate', 'speed', 'power', 'r_wind']

@@ -331,6 +331,9 @@ class TestDPM:
         # dummy course netCDF
         ship_state, env = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed)
         assert set(ship_state.names()) == {'fuel_rate', 'speed', 'power', 'r_wind'}
+        # the ship model only samples the variables it declares
+        assert set(env.names()) == set(direct_power_boat.required_environment())
+        ship_env = env
 
         def expected(source_name, i, **sel):
             # missing values stay NaN (no fill value)
@@ -353,6 +356,11 @@ class TestDPM:
             ('sea_water_temperature', 'thetao', {'depth': 0.5}, 1., 0.00001),
             ('sea_water_salinity', 'so', {'depth': 0.5}, 0.001, 0.00001),
         ]
+        # the values of all variables of the weather file are read correctly (sampled in the same way)
+        env = direct_power_boat.env.sample([check[0] for check in checks] + ['surface_temperature'],
+                                           lat_test, lon_test, time_test)
+        for name in ship_env.names():
+            np.testing.assert_array_equal(ship_env[name], env[name])
         for name, source_name, sel, factor, tolerance in checks:
             expected_values = np.array([expected(source_name, i, **sel) for i in range(6)]) * factor
             np.testing.assert_allclose(env[name].value, expected_values, rtol=0, atol=tolerance, err_msg=name)

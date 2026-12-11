@@ -20,8 +20,10 @@ from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.environmental_data.providers import (DownloadProvider, FileProvider, SyntheticProvider,
                                                              forecast_time_range, get_provider, provider_from_config)
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
-from WeatherRoutingTool.ship.ship import ENVIRONMENT_VARIABLES
 from WeatherRoutingTool.utils.maps import Map
+
+# all weather variables of the catalogue (time-dependent), as contained in the test weather files
+WEATHER_VARIABLES = [name for name, spec in variable_catalogue().items() if 'time' in spec.dims]
 
 DATA = os.path.join(os.path.dirname(__file__), '..', 'data')
 WEATHER_FILE = os.path.join(DATA, 'reduced_testdata_weather.nc')
@@ -151,7 +153,7 @@ def test_file_provider_without_mapping(tmp_path):
     path = shutil.copy(os.path.join(DATA, 'tests_weather_data.nc'), tmp_path)  # without the mapping
     with pytest.warns(DeprecationWarning, match='deprecated mapping'):
         provider = FileProvider(path)
-    assert set(ENVIRONMENT_VARIABLES) <= provider.available_variables()
+    assert set(WEATHER_VARIABLES) <= provider.available_variables()
 
 
 def test_download_provider_with_selected_weather_sources(tmp_path, monkeypatch):

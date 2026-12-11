@@ -15,7 +15,7 @@
  - WRT.genetic : INFO             route from (38.1884, 2.388) to (39.5539, 10.6186)
  - WRT.environmental_data: INFO             Reading environmental data from file: tests/data/tests_weather_data.nc
  - WRT.environmental_data: INFO             Reading environmental data from file: tests/data/tests_depth_data.nc
- - WRT.environmental_data: INFO             Environmental data loaded: sea_surface_wave_from_direction, sea_surface_wave_period_at_variance_spectral_density_maximum, sea_surface_wave_significant_height, northward_sea_water_velocity, eastward_sea_water_velocity, air_pressure_at_mean_sea_level, sea_water_temperature, sea_water_salinity, surface_temperature, eastward_wind, northward_wind, sea_floor_depth
+ - WRT.environmental_data: INFO             Environmental data loaded: eastward_wind, northward_wind, sea_surface_wave_significant_height, sea_surface_wave_from_direction, sea_surface_wave_period_at_variance_spectral_density_maximum, sea_floor_depth
  - WRT.genetic : INFO     Fixing random seed for genetic algorithm.
  - WRT.Config  : WARNING  Your 'BOAT_SPEED' is higher than 10 m/s. Have you considered that this program works with m/s?
  - WRT.Config  : INFO     arrival time: None

@@ -54,16 +54,16 @@ def execute_routing(config, ship_config):
     except IsobasedRoutingError as err:
         # The routing terminated regularly but with an error. Write the best route that was found before the error
         # is passed on.
-        write_route(err.route, routepath, boat, config.ROUTE_POSTPROCESSING)
+        write_route(err.route, routepath, boat, env, config.ROUTE_POSTPROCESSING)
         raise
-    write_route(min_fuel_route, routepath, boat, config.ROUTE_POSTPROCESSING)
+    write_route(min_fuel_route, routepath, boat, env, config.ROUTE_POSTPROCESSING)
 
     # prof.disable()
     # prof.dump_stats('wrt_run.prof')
     return min_fuel_route
 
 
-def write_route(route, routepath, boat, postprocessing):
+def write_route(route, routepath, boat, env, postprocessing):
     """
     Write a route to ``<routepath>/<route_type>.json`` in GeoJSON format. If ``postprocessing`` is True, the
     postprocessed route is additionally written to ``<routepath>/<route_type>_postprocessed.json``. Nothing is
@@ -75,14 +75,19 @@ def write_route(route, routepath, boat, postprocessing):
     :type routepath: pathlib.Path or str
     :param boat: ship object, required for the postprocessing
     :type boat: WeatherRoutingTool.ship.ship.Boat
+    :param env: environmental data service of the run; all its variables are written along the route (see
+        ``RouteParams.complete_environment``)
+    :type env: WeatherRoutingTool.environmental_data.service.EnvironmentalDataService
     :param postprocessing: whether to postprocess the route
     :type postprocessing: bool
     """
     if not route:
         return
+    route.complete_environment(env)
     route.write_to_geojson(str(routepath) + '/' + str(route.route_type) + ".json")
 
     if postprocessing:
         postprocessed_route = RoutePostprocessing(route, boat).post_process_route()
+        postprocessed_route.complete_environment(env)
         postprocessed_route.write_to_geojson(
             str(routepath) + '/' + str(postprocessed_route.route_type) + "_postprocessed.json")
