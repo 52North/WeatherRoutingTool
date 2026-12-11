@@ -7,12 +7,11 @@ Built-in providers of environmental data and their registry.
 - ``synthetic``: synthetic weather data (``FakeWeatherGenerator``) and optionally a constant water depth, written to
   files together with their mapping or kept in memory
 
-Further providers can be installed as plugins: entry points of the group ``PROVIDER_ENTRY_POINT_GROUP`` that refer to
-subclasses of ``EnvironmentalDataProvider``.
+Further providers can be installed as plugins: entry points of the group ``PROVIDER_ENTRY_POINT_GROUP``
+(``WeatherRoutingTool.utils.plugins``) that refer to subclasses of ``EnvironmentalDataProvider``.
 """
 import logging
 from datetime import datetime, timedelta
-from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -27,14 +26,12 @@ from WeatherRoutingTool.environmental_data.files import open_environmental_file,
 from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider
 from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, mapping_path_for_file, write_mapping
 from WeatherRoutingTool.environmental_data.normaliser import normalise
-from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
+from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
+from WeatherRoutingTool.utils.plugins import PROVIDER_ENTRY_POINT_GROUP, load_plugin
 from WeatherRoutingTool.utils.unit_conversion import round_time
 
 logger = logging.getLogger('WRT.environmental_data')
-
-#: entry point group of provider plugins
-PROVIDER_ENTRY_POINT_GROUP = 'WeatherRoutingTool.environmental_data.interface.EnvironmentalDataProvider'
 
 #: built-in mapping of the downloaded depth data
 DEPTH_MAPPING = 'etopo'
@@ -336,11 +333,6 @@ def get_provider(name: str, **kwargs) -> EnvironmentalDataProvider:
     """
     if name in BUILTIN_PROVIDERS:
         return BUILTIN_PROVIDERS[name](**kwargs)
-    plugins = entry_points(group=PROVIDER_ENTRY_POINT_GROUP)
-    if name not in plugins.names:
-        raise WRTConfigError(f"Unknown environmental data provider '{name}'. Built-in providers: "
-                             f"{sorted(BUILTIN_PROVIDERS)}; plugins: {sorted(plugins.names)}")
-    provider_class = plugins[name].load()
-    if not (isinstance(provider_class, type) and issubclass(provider_class, EnvironmentalDataProvider)):
-        raise WRTConfigError(f"Plugin '{name}' is not a subclass of EnvironmentalDataProvider")
+    provider_class = load_plugin(name, PROVIDER_ENTRY_POINT_GROUP, 'environmental data provider',
+                                 base_class=EnvironmentalDataProvider)
     return provider_class(**kwargs)

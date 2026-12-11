@@ -1,12 +1,14 @@
 import os
 import shutil
 from datetime import datetime, timedelta
+from importlib.metadata import EntryPoint
 
 import numpy as np
 import pytest
 import xarray as xr
 
 import WeatherRoutingTool.environmental_data.providers as providers_module
+import WeatherRoutingTool.utils.plugins as plugins_module
 from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
 from WeatherRoutingTool.environmental_data.files import open_environmental_file
 from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider, VariableRequest
@@ -185,7 +187,7 @@ def test_get_provider_builtin_and_unknown():
     Test that built-in providers are created by name and unknown names give a configuration error.
     """
     assert isinstance(get_provider('file', weather_path=WEATHER_FILE), FileProvider)
-    with pytest.raises(WRTConfigError, match="Unknown environmental data provider 'nope'"):
+    with pytest.raises(WRTConfigError, match="Could not load environmental data provider 'nope'"):
         get_provider('nope')
 
 
@@ -202,26 +204,14 @@ class _PluginProvider(EnvironmentalDataProvider):
         return []
 
 
-class _EntryPoint:
-    def __init__(self, obj):
-        self.obj = obj
-
-    def load(self):
-        return self.obj
-
-
-class _EntryPoints(dict):
-    @property
-    def names(self):
-        return set(self)
-
-
 def test_get_provider_plugin(monkeypatch):
     """
-    Test that providers are found as entry points and that an entry point must refer to a provider class.
+    Test that providers are found in the provider entry point group and must be subclasses of
+    EnvironmentalDataProvider.
     """
-    monkeypatch.setattr(providers_module, 'entry_points',
-                        lambda group: _EntryPoints(plugin=_EntryPoint(_PluginProvider), bad=_EntryPoint(dict)))
+    group = plugins_module.PROVIDER_ENTRY_POINT_GROUP
+    installed = [EntryPoint('plugin', f'{__name__}:_PluginProvider', group), EntryPoint('bad', 'builtins:dict', group)]
+    monkeypatch.setattr(plugins_module, 'entry_points', lambda group: [ep for ep in installed if ep.group == group])
     assert isinstance(get_provider('plugin'), _PluginProvider)
-    with pytest.raises(WRTConfigError, match='not a subclass'):
+    with pytest.raises(WRTConfigError, match='not a subclass of EnvironmentalDataProvider'):
         get_provider('bad')

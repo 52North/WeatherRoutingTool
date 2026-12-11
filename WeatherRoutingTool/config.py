@@ -3,7 +3,6 @@ import logging
 import os
 import sys
 from datetime import datetime, timedelta
-from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional, Self, Union, Dict
 
@@ -13,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator, Private
 
 from WeatherRoutingTool.environmental_data.files import open_environmental_file
 from WeatherRoutingTool.utils.errors import WRTConfigError
+from WeatherRoutingTool.utils.plugins import SHIP_ENTRY_POINT_GROUP, plugin_entry_points
 
 logger = logging.getLogger('WRT.Config')
 
@@ -314,8 +314,7 @@ class Config(BaseModel):
     @field_validator('BOAT_TYPE', mode='after')
     @classmethod
     def check_ship(cls, v):
-        eps = entry_points(group="WeatherRoutingTool.ship.ship.Boat")
-        plugin_ships = [e.name for e in list(eps)]
+        plugin_ships = list(plugin_entry_points(SHIP_ENTRY_POINT_GROUP))
         if v not in BUILTIN_SHIPS + plugin_ships:
             raise ValueError(f"'{v}' is not a valid ship.")
         return v

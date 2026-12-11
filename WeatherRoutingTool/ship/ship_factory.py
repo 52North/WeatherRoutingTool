@@ -5,6 +5,7 @@ from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
 from WeatherRoutingTool.ship.ship import ConstantFuelBoat
 from WeatherRoutingTool.ship.maripower_tanker import MariPowerTanker
 from WeatherRoutingTool.utils.errors import WRTConfigError
+from WeatherRoutingTool.utils.plugins import SHIP_ENTRY_POINT_GROUP, load_plugin
 
 logger = logging.getLogger("WRT")
 
@@ -35,13 +36,8 @@ class ShipFactory:
         # Ship models dynamically provided via Entry Points
         # https://setuptools.pypa.io/en/latest/userguide/entry_point.html
         else:
-            from importlib.metadata import entry_points
-            ship_entry_points = entry_points(group="WeatherRoutingTool.ship.ship.Boat")
-            try:
-                ship_class = ship_entry_points[boat_type].load()
-                ship = ship_class(ship_config)
-            except KeyError:
-                raise WRTConfigError(f"Could not load ship type '{boat_type}' from any plugin.")
+            ship_class = load_plugin(boat_type, SHIP_ENTRY_POINT_GROUP, 'ship type')
+            ship = ship_class(ship_config)
 
         if not ship:
             raise WRTConfigError(f"The ship type '{boat_type}' is not available.")

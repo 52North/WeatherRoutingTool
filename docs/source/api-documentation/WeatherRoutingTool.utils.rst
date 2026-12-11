@@ -36,6 +36,14 @@ WeatherRoutingTool.utils.maps module
    :undoc-members:
    :show-inheritance:
 
+WeatherRoutingTool.utils.plugins module
+---------------------------------------
+
+.. automodule:: WeatherRoutingTool.utils.plugins
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 WeatherRoutingTool.utils.quantity\_table module
 -----------------------------------------------
 

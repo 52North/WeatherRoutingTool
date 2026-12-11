@@ -101,7 +101,7 @@ In the `pyproject.toml`, we can now define the new entry point. Here is a minimu
         "WeatherRoutingTool@git+https://github.com/52North/WeatherRoutingTool"
     ]
 
-    [project.entry-points."WeatherRoutingTool.ship.ship.Boat"]
+    [project.entry-points."WeatherRoutingTool.ships"]
     my_ship_plugin = "my_ship_plugin:MyPluginBoat"  # <entry_point_name> = "<package_name>:<class_name>"
 
     [tool.setuptools.packages.find]
