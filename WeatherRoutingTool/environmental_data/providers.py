@@ -1,0 +1,346 @@
+"""
+Built-in providers of environmental data and their registry.
+
+- ``file``: reads a weather and/or a depth file (netCDF with the mapping next to it, see ``files.py``)
+- ``download``: like ``file``, but a file that does not exist is downloaded first (weather data with
+  ``WeatherCombinator``, depth data from ETOPO) and written together with its mapping
+- ``synthetic``: synthetic weather data (``FakeWeatherGenerator``) and optionally a constant water depth, written to
+  files together with their mapping or kept in memory
+
+Further providers can be installed as plugins: entry points of the group ``PROVIDER_ENTRY_POINT_GROUP`` that refer to
+subclasses of ``EnvironmentalDataProvider``.
+"""
+import logging
+from datetime import datetime, timedelta
+from importlib.metadata import entry_points
+from pathlib import Path
+from typing import Iterable, Optional
+
+import numpy as np
+import xarray as xr
+
+import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
+from WeatherRoutingTool.environmental_data.combinator import WeatherCombinator
+from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
+from WeatherRoutingTool.environmental_data.files import open_environmental_file, write_environmental_file
+from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider
+from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, mapping_path_for_file, write_mapping
+from WeatherRoutingTool.environmental_data.normaliser import normalise
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
+from WeatherRoutingTool.utils.maps import Map
+from WeatherRoutingTool.utils.unit_conversion import round_time
+
+logger = logging.getLogger('WRT.environmental_data')
+
+#: entry point group of provider plugins
+PROVIDER_ENTRY_POINT_GROUP = 'WeatherRoutingTool.environmental_data.interface.EnvironmentalDataProvider'
+
+#: built-in mapping of the downloaded depth data
+DEPTH_MAPPING = 'etopo'
+
+
+def forecast_time_range(departure_time: datetime, time_forecast: float, time_res: float) -> tuple[datetime, datetime]:
+    """
+    Return the time range of the weather data for a departure time.
+
+    The range from ``departure_time`` to ``departure_time + time_forecast`` is widened by half a resolution step on
+    both sides and rounded to the resolution.
+
+    :param departure_time: departure time
+    :type departure_time: datetime.datetime
+    :param time_forecast: length of the time range in hours
+    :type time_forecast: float
+    :param time_res: time resolution in hours
+    :type time_res: float
+    :return: first and last time
+    :rtype: tuple[datetime.datetime, datetime.datetime]
+    """
+    res = timedelta(hours=time_res)
+    res_sec = int(res.total_seconds())
+    time_start = round_time(departure_time - res / 2, res_sec)
+    time_end = round_time(departure_time + timedelta(hours=time_forecast) + res / 2, res_sec)
+    return time_start, time_end
+
+
+class FileProvider(EnvironmentalDataProvider):
+    """
+    Provider that reads environmental data from netCDF files.
+
+    Every file is read with the mapping next to it (``<stem>.mapping.yaml``, see ``files.open_environmental_file``).
+    The files are opened lazily when the provider is created; ``load`` reads the requested variables into memory.
+
+    :param weather_path: path of the weather file, or None
+    :type weather_path: str or pathlib.Path or None
+    :param depth_path: path of the depth file, or None
+    :type depth_path: str or pathlib.Path or None
+    :raises WRTEnvironmentalDataError: if no file is given or a file does not exist
+    """
+    name = 'file'
+
+    def __init__(self, weather_path=None, depth_path=None):
+        paths = [Path(path) for path in (weather_path, depth_path) if path is not None]
+        if not paths:
+            raise WRTEnvironmentalDataError("The file provider needs at least one file")
+        missing = [str(path) for path in paths if not path.exists()]
+        if missing:
+            raise WRTEnvironmentalDataError(f"Files {missing} do not exist")
+        self.paths = paths
+        self._datasets = [open_environmental_file(path) for path in paths]
+
+    def available_variables(self) -> set[str]:
+        return {name for ds in self._datasets for name in ds.data_vars}
+
+    def coverage(self, variable: str) -> Coverage:
+        return Coverage.from_dataset(self._dataset_of(variable))
+
+    def load(self, variables: Iterable[str]) -> list[xr.Dataset]:
+        variables = list(variables)
+        self._check_available(variables)
+        loaded = []
+        for path, ds in zip(self.paths, self._datasets):
+            names = [name for name in ds.data_vars if name in variables]
+            if names:
+                logger.info(form.get_log_step(f'Reading {", ".join(names)} from file: {path}', 1))
+                loaded.append(ds[names].load())
+        return loaded
+
+    def _dataset_of(self, variable):
+        for ds in self._datasets:
+            if variable in ds.data_vars:
+                return ds
+        raise WRTEnvironmentalDataError(f"Variable '{variable}' is not available from provider '{self.name}'")
+
+
+class DownloadProvider(EnvironmentalDataProvider):
+    """
+    Provider that reads environmental data from files and downloads the files that do not exist.
+
+    Weather data is downloaded with ``WeatherCombinator`` for the area widened by 1° and the time range from
+    ``forecast_time_range``; depth data is downloaded from ETOPO for the same area. Downloaded files are written to
+    the given paths together with their mapping and reused by later runs. Existing files are read like by
+    ``FileProvider``.
+
+    :param weather_path: path of the weather file, or None if no weather data is needed
+    :type weather_path: str or pathlib.Path or None
+    :param depth_path: path of the depth file, or None if no depth data is needed
+    :type depth_path: str or pathlib.Path or None
+    :param map_size: area of the routing
+    :type map_size: WeatherRoutingTool.utils.maps.Map
+    :param time_start: first time of the weather data
+    :type time_start: datetime.datetime
+    :param time_end: last time of the weather data
+    :type time_end: datetime.datetime
+    :param weather_providers: providers of ``WeatherCombinator`` (see ``WeatherCombinator.combine``); None for all
+    :type weather_providers: dict or None
+    """
+    name = 'download'
+
+    def __init__(self, weather_path=None, depth_path=None, map_size: Map = None, time_start: datetime = None,
+                 time_end: datetime = None, weather_providers: Optional[dict] = None):
+        if weather_path is None and depth_path is None:
+            raise WRTEnvironmentalDataError("The download provider needs at least one file path")
+        self.weather_path = Path(weather_path) if weather_path is not None else None
+        self.depth_path = Path(depth_path) if depth_path is not None else None
+        self.map_size = map_size
+        self.time_start = time_start
+        self.time_end = time_end
+        self.weather_providers = weather_providers
+        self._file_provider = None
+
+    def _parts(self):
+        """Return (path, mapping of the downloaded data, is_weather) for the configured files."""
+        parts = []
+        if self.weather_path is not None:
+            parts.append((self.weather_path, WeatherCombinator.mapping(self.weather_providers), True))
+        if self.depth_path is not None:
+            parts.append((self.depth_path, builtin_mapping(DEPTH_MAPPING), False))
+        return parts
+
+    def available_variables(self) -> set[str]:
+        catalogue = variable_catalogue()
+        variables = set()
+        for path, mapping, _ in self._parts():
+            if path.exists():
+                variables |= set(open_environmental_file(path).data_vars)
+            else:
+                variables |= {entry.to for entry in mapping.variables.values() if entry.to in catalogue}
+        return variables
+
+    def coverage(self, variable: str) -> Coverage:
+        for path, mapping, is_weather in self._parts():
+            if path.exists():
+                ds = open_environmental_file(path)
+                if variable in ds.data_vars:
+                    return Coverage.from_dataset(ds)
+            elif mapping.source_name(variable) is not None:
+                area = self._download_area()
+                return Coverage(area.lat1, area.lat2, area.lon1, area.lon2,
+                                self.time_start if is_weather else None, self.time_end if is_weather else None)
+        raise WRTEnvironmentalDataError(f"Variable '{variable}' is not available from provider '{self.name}'")
+
+    def load(self, variables: Iterable[str]) -> list[xr.Dataset]:
+        variables = list(variables)
+        self._check_available(variables)
+        for path, mapping, is_weather in self._parts():
+            if path.exists() or not any(mapping.source_name(name) is not None for name in variables):
+                continue
+            if is_weather:
+                self._download_weather(path, mapping)
+            else:
+                self._download_depth(path, mapping)
+        paths = {('weather_path' if is_weather else 'depth_path'): path for path, _, is_weather in self._parts()
+                 if path.exists()}
+        return FileProvider(**paths).load(variables)
+
+    def _download_area(self) -> Map:
+        return self.map_size.get_widened_map(1)
+
+    def _download_weather(self, path, mapping):
+        logger.info(form.get_log_step('Automatic download of weather data.', 0))
+        ds = WeatherCombinator().combine(self.time_start, self.time_end, self._download_area(),
+                                         self.weather_providers)
+        logger.info(form.get_log_step(f'Writing weather data to file {path}', 1))
+        write_environmental_file(ds, path, mapping)
+        ds.close()
+
+    def _download_depth(self, path, mapping):
+        from maridatadownloader import BoxSubset, get_downloader
+
+        logger.info(form.get_log_step('Automatic download of depth data', 0))
+        area = self._download_area()
+        subset = BoxSubset(latitude=slice(area.lat1, area.lat2), longitude=slice(area.lon1, area.lon2))
+        downloader = get_downloader("etopo", chunks={"latitude": "100MB", "longitude": "100MB"})
+        downloader.save_to_file(path, subset=subset)
+        write_mapping(mapping, mapping_path_for_file(path))
+
+
+class SyntheticProvider(EnvironmentalDataProvider):
+    """
+    Provider of synthetic weather data (``FakeWeatherGenerator``) and an optional constant water depth.
+
+    The data is generated when it is needed first. If file paths are given, the generated data is written there
+    together with its mapping (existing files are overwritten) and read back like by ``FileProvider``; such files
+    can be reused by later runs with the ``file`` provider. Without file paths, the data is kept in memory.
+
+    :param map_size: area of the data
+    :type map_size: WeatherRoutingTool.utils.maps.Map
+    :param time_start: first time
+    :type time_start: datetime.datetime
+    :param time_end: last time
+    :type time_end: datetime.datetime
+    :param time_res: time resolution in hours
+    :type time_res: float
+    :param coord_res: resolution of the latitude and longitude grid in degrees
+    :type coord_res: float
+    :param var_dict: constant values of the variables (source names and units, see ``FakeWeatherGenerator``)
+    :type var_dict: dict or None
+    :param gauss_dict: Gaussian disturbance of wind and waves (see ``FakeWeatherGenerator``)
+    :type gauss_dict: dict or None
+    :param sea_floor_depth: constant water depth in m (positive below sea level) on the same grid; None for no
+        depth data
+    :type sea_floor_depth: float or None
+    :param weather_path: path of the file to which the weather data is written, or None to keep it in memory
+    :type weather_path: str or pathlib.Path or None
+    :param depth_path: path of the file to which the depth data is written, or None to keep it in memory; requires
+        ``sea_floor_depth``
+    :type depth_path: str or pathlib.Path or None
+    :raises WRTEnvironmentalDataError: if ``depth_path`` is given without ``sea_floor_depth``
+    """
+    name = 'synthetic'
+
+    def __init__(self, map_size: Map, time_start: datetime, time_end: datetime, time_res: float = 3,
+                 coord_res: float = 1 / 12, var_dict: Optional[dict] = None, gauss_dict: Optional[dict] = None,
+                 sea_floor_depth: Optional[float] = None, weather_path=None, depth_path=None):
+        if depth_path is not None and sea_floor_depth is None:
+            raise WRTEnvironmentalDataError("The synthetic provider needs sea_floor_depth to write a depth file")
+        self.map_size = map_size
+        self.time_start = time_start
+        self.time_end = time_end
+        self.time_res = timedelta(hours=time_res)
+        self.coord_res = coord_res
+        self.var_dict = var_dict
+        self.gauss_dict = gauss_dict
+        self.sea_floor_depth = sea_floor_depth
+        self.weather_path = Path(weather_path) if weather_path is not None else None
+        self.depth_path = Path(depth_path) if depth_path is not None else None
+        self._weather = None
+        self._depth = None
+
+    def _generate(self):
+        if self._weather is not None:
+            return
+        logger.info(form.get_log_step('Generating synthetic weather data.', 0))
+        time_steps = int((self.time_end - self.time_start) / self.time_res)
+        raw = FakeWeatherGenerator(time_start=self.time_start, time_steps=time_steps, time_res=self.time_res,
+                                   map_size=self.map_size, coord_res=self.coord_res, var_dict=self.var_dict,
+                                   gauss_dict=self.gauss_dict).generate()
+        self._weather = self._store(raw, FakeWeatherGenerator.mapping(), self.weather_path, 'weather')
+        if self.sea_floor_depth is not None:
+            shape = (self._weather.sizes['latitude'], self._weather.sizes['longitude'])
+            raw_depth = xr.Dataset(
+                {'z': (('latitude', 'longitude'), np.full(shape, -self.sea_floor_depth), {'units': 'm'})},
+                coords={'latitude': self._weather['latitude'].values,
+                        'longitude': self._weather['longitude'].values})
+            self._depth = self._store(raw_depth, builtin_mapping(DEPTH_MAPPING), self.depth_path, 'depth')
+
+    @staticmethod
+    def _store(raw, mapping, path, kind):
+        """Return the canonical data: normalised in memory, or written to ``path`` and read back."""
+        if path is None:
+            return normalise(raw, mapping, variable_catalogue())
+        logger.info(form.get_log_step(f'Writing synthetic {kind} data to file {path}', 1))
+        write_environmental_file(raw, path, mapping)
+        return open_environmental_file(path)
+
+    def _datasets(self):
+        self._generate()
+        return [ds for ds in (self._weather, self._depth) if ds is not None]
+
+    def available_variables(self) -> set[str]:
+        catalogue = variable_catalogue()
+        variables = {entry.to for entry in FakeWeatherGenerator.mapping().variables.values() if entry.to in catalogue}
+        if self.sea_floor_depth is not None:
+            variables.add('sea_floor_depth')
+        return variables
+
+    def coverage(self, variable: str) -> Coverage:
+        self._check_available([variable])
+        return Coverage.from_dataset(next(ds for ds in self._datasets() if variable in ds.data_vars))
+
+    def load(self, variables: Iterable[str]) -> list[xr.Dataset]:
+        variables = list(variables)
+        self._check_available(variables)
+        loaded = []
+        for ds in self._datasets():
+            names = [name for name in ds.data_vars if name in variables]
+            if names:
+                loaded.append(ds[names].load())
+        return loaded
+
+
+#: built-in providers by name
+BUILTIN_PROVIDERS = {cls.name: cls for cls in (FileProvider, DownloadProvider, SyntheticProvider)}
+
+
+def get_provider(name: str, **kwargs) -> EnvironmentalDataProvider:
+    """
+    Create a provider by name: a built-in provider or a plugin (entry point group ``PROVIDER_ENTRY_POINT_GROUP``).
+
+    :param name: name of the provider, e.g. ``'download'``
+    :type name: str
+    :param kwargs: arguments of the provider class
+    :return: provider
+    :rtype: EnvironmentalDataProvider
+    :raises WRTConfigError: if there is no provider with this name
+    """
+    if name in BUILTIN_PROVIDERS:
+        return BUILTIN_PROVIDERS[name](**kwargs)
+    plugins = entry_points(group=PROVIDER_ENTRY_POINT_GROUP)
+    if name not in plugins.names:
+        raise WRTConfigError(f"Unknown environmental data provider '{name}'. Built-in providers: "
+                             f"{sorted(BUILTIN_PROVIDERS)}; plugins: {sorted(plugins.names)}")
+    provider_class = plugins[name].load()
+    if not (isinstance(provider_class, type) and issubclass(provider_class, EnvironmentalDataProvider)):
+        raise WRTConfigError(f"Plugin '{name}' is not a subclass of EnvironmentalDataProvider")
+    return provider_class(**kwargs)

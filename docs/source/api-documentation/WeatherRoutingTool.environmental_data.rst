@@ -52,6 +52,14 @@ WeatherRoutingTool.environmental\_data.files module
    :undoc-members:
    :show-inheritance:
 
+WeatherRoutingTool.environmental\_data.interface module
+-------------------------------------------------------
+
+.. automodule:: WeatherRoutingTool.environmental_data.interface
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 WeatherRoutingTool.environmental\_data.mapping module
 -----------------------------------------------------
 
@@ -64,6 +72,22 @@ WeatherRoutingTool.environmental\_data.normaliser module
 --------------------------------------------------------
 
 .. automodule:: WeatherRoutingTool.environmental_data.normaliser
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.environmental\_data.providers module
+-------------------------------------------------------
+
+.. automodule:: WeatherRoutingTool.environmental_data.providers
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+WeatherRoutingTool.environmental\_data.service module
+-----------------------------------------------------
+
+.. automodule:: WeatherRoutingTool.environmental_data.service
    :members:
    :undoc-members:
    :show-inheritance:
