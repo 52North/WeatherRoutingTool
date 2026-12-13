@@ -22,6 +22,74 @@ classifiers = [
 ]
 dynamic = ["dependencies"]
 
+[project.optional-dependencies]
+# Optional dependency groups. The tools core runtime dependencies are declared
+# in ``requirements.txt`` (and installed by default). Additional groups let
+# users install the dependencies needed only for specific workflows.
+#
+#   pip install .            # core runtime (everything in requirements.txt)
+#   pip install .[test]      # + the tooling needed to run the test suite
+#   pip install .[all]       # core + all optional groups
+
+test = [
+    "flake8",
+    "psycopg2",
+    "pytest",
+    "pytest-plt",
+]
+
+# The feature groups below mirror the modules that use them. They are listed
+# here so users can install exactly what they need on top of the core package.
+# (These libraries are already part of the core ``requirements.txt`` because
+# the routing algorithms import them directly.)
+viz = [
+    "matplotlib",
+    "seaborn",
+]
+
+geo = [
+    "cartopy",
+    "geographiclib",
+    "geopandas",
+    "global_land_mask",
+    "shapely",
+]
+
+data = [
+    "dask",
+    "datacube",
+    "netcdf4",
+    "xarray",
+]
+
+download = [
+    "maridatadownloader",
+    "boto3",
+]
+
+genetic = [
+    "pymoo",
+    "scikit-image",
+]
+
+all = [
+    "matplotlib",
+    "seaborn",
+    "cartopy",
+    "geographiclib",
+    "geopandas",
+    "global_land_mask",
+    "shapely",
+    "dask",
+    "datacube",
+    "netcdf4",
+    "xarray",
+    "maridatadownloader",
+    "boto3",
+    "pymoo",
+    "scikit-image",
+]
+
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
 
