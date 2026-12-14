@@ -113,6 +113,7 @@ class Genetic(RoutingAlg):
             arrival_time=self.arrival_time,
             boat_speed=self.boat_speed,
             boat=boat,
+            env=env,
             constraint_list=constraints_list,
             objectives=self.objectives,
             symmetric_time_objective=self.config.GENETIC_SYMMETRIC_TIME_OBJECTIVE

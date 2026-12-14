@@ -109,7 +109,6 @@ def direct_power_boat(config_dir, data_dir, weather_service):
 
     shipconfig = ShipConfig.assign_config(path=configpath)
     pol = DirectPowerBoat(shipconfig)
-    pol.set_environment(weather_service)
     pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
     pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')
     pol.load_data()
@@ -133,7 +132,6 @@ def direct_power_boat_manual(config_dir, data_dir, weather_service):
 
     shipconfig = ShipConfig.assign_config(path=configpath)
     pol = DirectPowerBoat(shipconfig)
-    pol.set_environment(weather_service)
     pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
     pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')
     pol.load_data()

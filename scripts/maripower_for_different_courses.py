@@ -31,12 +31,12 @@ def run_maripower_test_scenario(config_obj, calmfactor, windfactor, wavefactor, 
     boat.set_ship_property('WindForcesFactor', windfactor)
     boat.set_ship_property('WaveForcesFactor', wavefactor)
     boat.set_ship_property('CalmWaterFactor', calmfactor)
-    boat.set_environment(env)
+    env.request(boat.required_environment(), 'script')
 
     print('Running scenario for ' + weather_scenario + ' with maripower setting ' + maripower_scenario)
 
-    environment = boat.env.sample(boat.required_environment(), waypoint_dict['start_lats'],
-                                  waypoint_dict['start_lons'], waypoint_dict['time'])
+    environment = env.sample(boat.required_environment(), waypoint_dict['start_lats'], waypoint_dict['start_lons'],
+                             waypoint_dict['time'])
     ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
                                            waypoint_dict['start_lons'], waypoint_dict['time'], None, environment, True)
 

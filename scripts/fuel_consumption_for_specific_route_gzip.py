@@ -19,7 +19,17 @@ from WeatherRoutingTool.utils.graphics import get_figure_path
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.ship.maripower_tanker import MariPowerTanker
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
+from WeatherRoutingTool.environmental_data.providers import provider_from_config
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.ship.ship_config import ShipConfig
+
+
+def environment_along_route(boat, lats, lons, times):
+    """Sample the environmental variables of the consumption model from the data configured in ``config``."""
+    env = EnvironmentalDataService(provider_from_config(config))
+    env.request(boat.required_environment(), 'script')
+    env.setup()
+    return env.sample(boat.required_environment(), lats, lons, times)
 
 
 def run_maripower_test_scenario(calmfactor, windfactor, wavefactor, waypoint_dict, geojsondir, maripower_scenario,
@@ -36,8 +46,7 @@ def run_maripower_test_scenario(calmfactor, windfactor, wavefactor, waypoint_dic
 
     print('Running maripower setting ' + maripower_scenario)
 
-    environment = boat.env.sample(boat.required_environment(), waypoint_dict['start_lats'],
-                                  waypoint_dict['start_lons'], time[:-1])
+    environment = environment_along_route(boat, waypoint_dict['start_lats'], waypoint_dict['start_lons'], time[:-1])
     ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
                                            waypoint_dict['start_lons'], time[:-1], sog, environment)
 
@@ -73,8 +82,7 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, maripower_scenario, sog):
 
     print('Running direct power boat setting ' + maripower_scenario)
 
-    environment = boat.env.sample(boat.required_environment(), waypoint_dict['start_lats'],
-                                  waypoint_dict['start_lons'], time[:-1])
+    environment = environment_along_route(boat, waypoint_dict['start_lats'], waypoint_dict['start_lons'], time[:-1])
     ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
                                            waypoint_dict['start_lons'], time[:-1], sog, environment)
 

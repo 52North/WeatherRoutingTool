@@ -9,6 +9,7 @@ from WeatherRoutingTool.algorithms.data_utils import get_speed_from_arrival_time
 from WeatherRoutingTool.utils.errors import WRTConfigError
 from WeatherRoutingTool.algorithms.genetic.utils import get_constraints
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 import WeatherRoutingTool.algorithms.genetic.utils as utils
@@ -30,6 +31,8 @@ class RoutingProblem(ElementwiseProblem):
     :type arrival_time: datetime.datetime
     :param boat: Boat object for calculating fuel and power consumption.
     :type boat: Boat
+    :param env: environmental data service of the run; the variables of the consumption model are sampled from it
+    :type env: EnvironmentalDataService
     :param boat_speed: Boat speed. Only used to set self.boat_speed_from_arrival_time.
     :type boat_speed: float
     :param constraint_list: List of constraints to be checked.
@@ -43,6 +46,7 @@ class RoutingProblem(ElementwiseProblem):
                  departure_time: datetime.datetime,
                  arrival_time: datetime.datetime,
                  boat: Boat,
+                 env: EnvironmentalDataService,
                  boat_speed: float,
                  constraint_list: ConstraintsList,
                  objectives: dict,
@@ -57,6 +61,7 @@ class RoutingProblem(ElementwiseProblem):
 
         )
         self.boat = boat
+        self.env = env
         self.constraint_list = constraint_list
         self.departure_time = departure_time
         self.arrival_time = arrival_time
@@ -153,8 +158,8 @@ class RoutingProblem(ElementwiseProblem):
             self.departure_time,
             bs, )
 
-        environment = self.boat.env.sample(self.boat.required_environment(), route_dict['start_lats'],
-                                           route_dict['start_lons'], route_dict['start_times'])
+        environment = self.env.sample(self.boat.required_environment(), route_dict['start_lats'],
+                                      route_dict['start_lons'], route_dict['start_times'])
         shipparams = self.boat.get_ship_parameters(
             courses=route_dict['courses'],
             lats=route_dict['start_lats'],

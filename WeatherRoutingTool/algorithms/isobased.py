@@ -682,10 +682,10 @@ class IsoBased(RoutingAlg):
             logger.info('Step ' + str(self.count))
 
             self.define_courses_per_step()
-            bs, ship_params, env = self.estimate_fuel_consumption(boat)
+            bs, ship_params, environment = self.estimate_fuel_consumption(boat, env)
             self.move_boat(bs, ship_params)
             self.check_constraints(constraints_list)
-            self.update(ship_params, env)
+            self.update(ship_params, environment)
 
             # Distinguish situations where the ship reached the final destination and where it reached a waypoint
             if self.status.state == "some_reached_destination":
@@ -736,12 +736,17 @@ class IsoBased(RoutingAlg):
         self.check_bearing()
         self.check_land_ahoy(ship_params, bs)
 
-    def estimate_fuel_consumption(self, boat: Boat):
+    def estimate_fuel_consumption(self, boat: Boat, env: EnvironmentalDataService):
         """
         Initiate the estimation of the fuel consumption by the Ship module.
 
+        The environmental variables of the consumption model are sampled at the start points of the route segments
+        and passed to the consumption model.
+
         :param boat: boat object for fuel estimation
         :type boat: Boat
+        :param env: environmental data service of the run
+        :type env: EnvironmentalDataService
         :return: boat speed, results of the consumption model, environmental values
         :rtype: tuple[astropy.units.Quantity, ShipState, EnvironmentAlongRoute]
         """
@@ -751,7 +756,7 @@ class IsoBased(RoutingAlg):
         lats = self.routing_step.get_start_point('lat')
         lons = self.routing_step.get_start_point('lon')
         time = self.routing_step.get_time()
-        env = boat.env.sample(boat.required_environment(), lats, lons, time)
+        environment = env.sample(boat.required_environment(), lats, lons, time)
 
         # TODO: check whether changes on IntegrateGeneticAlgorithm should be applied here
         ship_params = boat.get_ship_parameters(
@@ -760,10 +765,10 @@ class IsoBased(RoutingAlg):
             lons=lons,
             time=time,
             speed=bs_array,
-            environment=env,
+            environment=environment,
             unique_coords=True
         )
-        return bs_array, ship_params, env
+        return bs_array, ship_params, environment
 
     def check_constraints(self, constraint_list):
         """

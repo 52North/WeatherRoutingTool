@@ -12,6 +12,7 @@ from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
 from WeatherRoutingTool.ship.ship import Boat, ConstantFuelBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
+from WeatherRoutingTool.ship.ship_factory import ShipFactory
 from WeatherRoutingTool.ship.ship_state import ShipState
 from WeatherRoutingTool.utils.errors import WRTInternalError
 
@@ -62,15 +63,21 @@ def test_required_environment_is_abstract():
 
 
 def test_direct_power_boat_requests_only_its_variables(service, direct_power_ship_config):
-    """Only the variables declared by the consumption model are requested from the service."""
-    boat = DirectPowerBoat(direct_power_ship_config)
-    boat.set_environment(service)
+    """The ship factory requests only the variables declared by the consumption model."""
+    ShipFactory.get_ship('direct_power_method', direct_power_ship_config, service)
     assert set(service.requested_variables) == DIRECT_POWER_VARIABLES
 
 
 def test_constant_fuel_boat_requests_nothing(service, constant_fuel_ship_config):
-    ConstantFuelBoat(constant_fuel_ship_config).set_environment(service)
+    ShipFactory.get_ship('speedy_isobased', constant_fuel_ship_config, service)
     assert service.requested_variables == []
+
+
+def test_boat_has_no_environmental_data_service(service, direct_power_ship_config):
+    """Consumption models get the sampled environmental values, not the environmental data service."""
+    boat = ShipFactory.get_ship('direct_power_method', direct_power_ship_config, service)
+    assert not hasattr(boat, 'env')
+    assert not hasattr(boat, 'set_environment')
 
 
 def test_sample_without_variables():
@@ -99,8 +106,7 @@ def test_route_complete_environment(service, direct_power_ship_config):
     For the route output, the variables of the routing run that the consumption model did not sample are added; the
     values of the consumption model are kept.
     """
-    boat = DirectPowerBoat(direct_power_ship_config)
-    boat.set_environment(service)
+    boat = ShipFactory.get_ship('direct_power_method', direct_power_ship_config, service)
     service.request(['sea_floor_depth'], 'constraint WaterDepth')
     service.setup()
 

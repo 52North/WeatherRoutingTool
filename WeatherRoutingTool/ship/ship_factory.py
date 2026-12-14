@@ -21,8 +21,8 @@ class ShipFactory:
         :type boat_type: str
         :param ship_config: ship configuration
         :type ship_config: WeatherRoutingTool.ship.ship_config.ShipConfig
-        :param env: environmental data service of the run; the ship requests its variables from it (see
-            ``Boat.set_environment``). It must be set up before the ship is used.
+        :param env: environmental data service of the run; the variables of ``Boat.required_environment`` are
+            requested from it. It must be set up before the ship is used.
         :type env: WeatherRoutingTool.environmental_data.service.EnvironmentalDataService or None
         :return: ship model
         :rtype: WeatherRoutingTool.ship.ship.Boat
@@ -56,8 +56,9 @@ class ShipFactory:
             raise WRTConfigError(f"The ship type '{boat_type}' is not available.")
         # check the declared outputs against the output catalogue
         logger.info(f"Outputs of the consumption model: {', '.join(ship.output_specs)}")
-        if env is not None:
-            ship.set_environment(env, f"ship model '{boat_type}'")
+        variables = ship.required_environment()
+        if env is not None and variables:
+            env.request(variables, f"ship model '{boat_type}'")
         ship.load_data()
         ship.check_data_meaningful()
         ship.print_init()

@@ -12,6 +12,7 @@ from geovectorslib import geod
 from shapely.geometry import box, LineString, Point
 from shapely.ops import polygonize_full
 
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.ship import Boat
 
@@ -29,8 +30,10 @@ class RoutePostprocessing:
     starttime_per_step: np.ndarray[datetime]
     ship_speed: u.Quantity
     boat: Boat
+    env: EnvironmentalDataService
 
-    def __init__(self, min_fuel_route: RouteParams, boat: Boat, db_engine=None):
+    def __init__(self, min_fuel_route: RouteParams, boat: Boat, env: EnvironmentalDataService, db_engine=None):
+        self.env = env
         self.set_data(min_fuel_route, boat)
 
         if db_engine is not None:
@@ -539,8 +542,8 @@ class RoutePostprocessing:
                                                          boat_speed)
         start_times = route_dict['start_times']
         start_times_datetime64 = np.array(start_times, dtype='datetime64[ns]')
-        environment = self.boat.env.sample(self.boat.required_environment(), route_dict['start_lats'],
-                                           route_dict['start_lons'], start_times_datetime64)
+        environment = self.env.sample(self.boat.required_environment(), route_dict['start_lats'],
+                                      route_dict['start_lons'], start_times_datetime64)
         ship_params = self.boat.get_ship_parameters(route_dict['courses'], route_dict['start_lats'],
                                                     route_dict['start_lons'], start_times_datetime64, boat_speed,
                                                     environment)

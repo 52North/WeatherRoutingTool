@@ -16,7 +16,17 @@ from WeatherRoutingTool.utils.graphics import get_figure_path
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.direct_power_boat import DirectPowerBoat
+from WeatherRoutingTool.environmental_data.providers import provider_from_config
+from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.ship.ship_config import ShipConfig
+
+
+def environment_along_route(boat, lats, lons, times):
+    """Sample the environmental variables of the consumption model from the data configured in ``config``."""
+    env = EnvironmentalDataService(provider_from_config(config))
+    env.request(boat.required_environment(), 'script')
+    env.setup()
+    return env.sample(boat.required_environment(), lats, lons, times)
 
 
 def run_dpm_test_scenario(waypoint_dict, geojsondir, sog, output_route):
@@ -25,8 +35,8 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, sog, output_route):
     speed = np.full(waypoint_dict['courses'].shape[0], sog) * u.meter / u.second
     boat.load_data()
 
-    environment = boat.env.sample(boat.required_environment(), waypoint_dict['start_lats'],
-                                  waypoint_dict['start_lons'], waypoint_dict['start_times'])
+    environment = environment_along_route(boat, waypoint_dict['start_lats'], waypoint_dict['start_lons'],
+                                          waypoint_dict['start_times'])
     ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
                                            waypoint_dict['start_lons'], waypoint_dict['start_times'], speed,
                                            environment)

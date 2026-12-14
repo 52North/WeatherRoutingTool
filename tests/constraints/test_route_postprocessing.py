@@ -76,7 +76,7 @@ engine = db.create_engine("sqlite:///gdfDB.sqlite")
 
 
 @pytest.fixture()
-def route_postprocessing(direct_power_boat):
+def route_postprocessing(direct_power_boat, weather_service):
     """
     Generate a RoutePostprocessing object for a dummy route, connected to the test database ``gdfDB.sqlite``.
 
@@ -112,7 +112,7 @@ def route_postprocessing(direct_power_boat):
         ship_state_per_step=sp
     )
     with engine.connect() as conn:
-        yield RoutePostprocessing(rp, direct_power_boat, db_engine=conn.connection)
+        yield RoutePostprocessing(rp, direct_power_boat, weather_service, db_engine=conn.connection)
 
 
 class TestRoutePostprocessing:

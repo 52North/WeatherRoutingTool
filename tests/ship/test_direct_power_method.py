@@ -311,7 +311,7 @@ class TestDPM:
         check whether values of weather data are correctly read from file
     '''
 
-    def test_get_ship_parameters_with_sampled_weather(self, data_dir, direct_power_boat):
+    def test_get_ship_parameters_with_sampled_weather(self, data_dir, direct_power_boat, weather_service):
         # dummy weather file
         print('DATA_DIR: ', data_dir)
         weather_data = xr.open_dataset(os.path.join(data_dir, 'tests_weather_data.nc'))
@@ -328,8 +328,7 @@ class TestDPM:
         time_test = np.array([time_single, time_single, time_single, time_single, time_single, time_single])
         speed = np.full(6, 6) * u.meter / u.second
 
-        ship_env = direct_power_boat.env.sample(direct_power_boat.required_environment(), lat_test, lon_test,
-                                                time_test)
+        ship_env = weather_service.sample(direct_power_boat.required_environment(), lat_test, lon_test, time_test)
         ship_state = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed,
                                                            ship_env)
         assert set(ship_state.names()) == {'fuel_rate', 'speed', 'power', 'r_wind'}
@@ -357,8 +356,8 @@ class TestDPM:
             ('sea_water_salinity', 'so', {'depth': 0.5}, 0.001, 0.00001),
         ]
         # the values of all variables of the weather file are read correctly
-        env = direct_power_boat.env.sample([check[0] for check in checks] + ['surface_temperature'],
-                                           lat_test, lon_test, time_test)
+        env = weather_service.sample([check[0] for check in checks] + ['surface_temperature'], lat_test, lon_test,
+                                     time_test)
         for name in ship_env.names():
             np.testing.assert_array_equal(ship_env[name], env[name])
         for name, source_name, sel, factor, tolerance in checks:

@@ -87,7 +87,7 @@ def write_route(route, routepath, boat, env, postprocessing):
     route.write_to_geojson(str(routepath) + '/' + str(route.route_type) + ".json")
 
     if postprocessing:
-        postprocessed_route = RoutePostprocessing(route, boat).post_process_route()
+        postprocessed_route = RoutePostprocessing(route, boat, env).post_process_route()
         postprocessed_route.complete_environment(env)
         postprocessed_route.write_to_geojson(
             str(routepath) + '/' + str(postprocessed_route.route_type) + "_postprocessed.json")

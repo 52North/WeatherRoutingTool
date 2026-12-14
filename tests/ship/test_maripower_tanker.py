@@ -39,7 +39,6 @@ def maripower_tanker(config_dir, data_dir, weather_service):
     shipconfig = ShipConfig.assign_config(path=configpath)
     pol = MariPowerTanker(shipconfig)
     pol.weather_path = os.path.join(data_dir, 'tests_weather_data.nc')
-    pol.set_environment(weather_service)
     pol.courses_path = os.path.join(data_dir, 'CoursesRoute.nc')
     pol.use_depth_data = True
     pol.depth_path = os.path.join(data_dir, 'tests_depth_data.nc')
@@ -291,7 +290,7 @@ class TestMariPowerTanker:
         are correctly calculated
     '''
 
-    def test_get_fuel_for_fixed_waypoints(self, maripower_tanker):
+    def test_get_fuel_for_fixed_waypoints(self, maripower_tanker, weather_service):
         bs = np.full(3, 6) * u.meter / u.second
         start_time = datetime.strptime("2023-07-20T10:00Z", '%Y-%m-%dT%H:%MZ')
         route_lats = np.array([54.9, 54.7, 54.5, 54.2])
@@ -302,8 +301,8 @@ class TestMariPowerTanker:
 
         waypoint_dict = RouteParams.get_per_waypoint_coords(route_lons, route_lats, start_time, bs)
 
-        env = pol.env.sample(pol.required_environment(), waypoint_dict['start_lats'], waypoint_dict['start_lons'],
-                             waypoint_dict['start_times'])
+        env = weather_service.sample(pol.required_environment(), waypoint_dict['start_lats'],
+                                     waypoint_dict['start_lons'], waypoint_dict['start_times'])
         pol.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
                                 waypoint_dict['start_lons'], waypoint_dict['start_times'], bs, env)
 
@@ -339,7 +338,7 @@ class TestMariPowerTanker:
         east, ellipse generated needs to be shifted towards the left
     '''
 
-    def test_wind_force(self, maripower_tanker):
+    def test_wind_force(self, maripower_tanker, weather_service):
         lats = np.full(10, 54.9)  # 37
         lons = np.full(10, 13.2)
         courses = np.linspace(0, 360, 10) * u.degree
@@ -351,7 +350,7 @@ class TestMariPowerTanker:
         pol = maripower_tanker
         pol.use_depth_data = False
 
-        env = pol.env.sample(pol.required_environment(), lats, lons, time)
+        env = weather_service.sample(pol.required_environment(), lats, lons, time)
         ship_params = pol.get_ship_parameters(courses, lats, lons, time, bs, env, True)
         power = ship_params['power']
         rwind = ship_params['r_wind']
@@ -420,7 +419,7 @@ class TestMariPowerTanker:
     @pytest.mark.skip(reason="maripower needs update of requirements.")
     # @pytest.mark.skipif(not have_maripower, reason="maripower is not installed")
     @pytest.mark.manual
-    def test_compare_wind_resistance_to_maripower(self, maripower_tanker, direct_power_boat_manual):
+    def test_compare_wind_resistance_to_maripower(self, maripower_tanker, direct_power_boat_manual, weather_service):
         lats = np.full(10, 54.9)  # 37
         lons = np.full(10, 13.2)
         courses = np.linspace(0, 360, 10) * u.degree
@@ -433,13 +432,12 @@ class TestMariPowerTanker:
         pol_maripower.set_ship_property('WaveForcesFactor', 0)
 
         pol_maripower.use_depth_data = False
-        env_maripower = pol_maripower.env.sample(pol_maripower.required_environment(), lats, lons, time)
+        env_maripower = weather_service.sample(pol_maripower.required_environment(), lats, lons, time)
         ship_params_maripower = pol_maripower.get_ship_parameters(courses, lats, lons, time, bs, env_maripower, True)
         rwind_maripower = ship_params_maripower['r_wind']
         P_maripower = ship_params_maripower['power']
 
-        env_simple = direct_power_boat_manual.env.sample(direct_power_boat_manual.required_environment(), lats, lons,
-                                                         time)
+        env_simple = weather_service.sample(direct_power_boat_manual.required_environment(), lats, lons, time)
         ship_params_simple = direct_power_boat_manual.get_ship_parameters(courses, lats, lons, time, bs, env_simple)
         r_wind_simple = ship_params_simple['r_wind']
         P_simple = ship_params_simple['power']

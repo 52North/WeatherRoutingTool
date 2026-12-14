@@ -8,7 +8,6 @@ from astropy import units as u
 
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
-from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService
 from WeatherRoutingTool.ship.output_catalogue import OutputSpec, resolve_outputs
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.ship_state import ShipState
@@ -28,9 +27,9 @@ class Boat(ABC):
     - Sub-classes should implement vessel-specific behaviour by overriding
         ``get_ship_parameters``. Individual methods are documented on the method
         itself.
-    - Environmental data is provided by the ``EnvironmentalDataService`` that is set with ``set_environment``;
-        the variables it has to provide are declared by ``required_environment``. The WRT samples them along the
-        route and passes them to ``get_ship_parameters``.
+    - The environmental variables a model needs are declared by ``required_environment``. The WRT requests them
+        from its environmental data service, samples them along the route and passes them to
+        ``get_ship_parameters``; the model does not access environmental data itself.
 
     :param under_keel_clearance: Minimum clearance below the hull as defined in
         the ship configuration.
@@ -40,8 +39,6 @@ class Boat(ABC):
     :param draught_fore: Fore draught read from the ship configuration.
     :type draught_fore: astropy.units.Quantity
     """
-    env: EnvironmentalDataService = None
-
     def __init__(self, ship_config: ShipConfig):
         self.under_keel_clearance = ship_config.BOAT_UNDER_KEEL_CLEARANCE * u.meter
         self.draught_aft = ship_config.BOAT_DRAUGHT_AFT * u.meter
@@ -52,29 +49,14 @@ class Boat(ABC):
     def required_environment(self) -> tuple[str, ...]:
         """Return the canonical names of the environmental variables the consumption model needs.
 
-        They are requested from the ``EnvironmentalDataService`` in ``set_environment``; if the configured provider
-        does not offer one of them, the WRT stops at startup. A model that does not use environmental data returns
-        an empty tuple.
+        The WRT requests them from the environmental data service (see ``ShipFactory.get_ship``); if the configured
+        provider does not offer one of them, the WRT stops at startup. A model that does not use environmental data
+        returns an empty tuple.
 
         :return: canonical names (variable catalogue)
         :rtype: tuple[str, ...]
         """
         raise NotImplementedError()
-
-    def set_environment(self, env: EnvironmentalDataService, requested_by: str = None):
-        """Set the environmental data service and request the variables of ``required_environment``.
-
-        Must be called before ``env.setup()``.
-
-        :param env: environmental data service of the run
-        :type env: EnvironmentalDataService
-        :param requested_by: name of the ship model in error messages; default: class name
-        :type requested_by: str or None
-        """
-        self.env = env
-        variables = self.required_environment()
-        if variables:
-            env.request(variables, requested_by or f"ship model '{type(self).__name__}'")
 
     def get_required_water_depth(self):
         """Return required water depth in metres.
