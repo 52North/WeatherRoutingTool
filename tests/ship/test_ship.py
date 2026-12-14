@@ -18,13 +18,10 @@ from WeatherRoutingTool.weather import WeatherCond
 
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
-# ----------------------------------------------------------------------------------------------------------------------
-# Infrastructure for generic tests of all available ship models (built-in and plugins)
-# ----------------------------------------------------------------------------------------------------------------------
 
 SHIP_ENTRY_POINT_GROUP = "WeatherRoutingTool.ship.ship.Boat"
 
-# Position and time at which the ship models are evaluated; must lie inside the synthetic weather grid.
+# Position and time at which the ship models are evaluated
 EVAL_LAT = 54.1
 EVAL_LON = 13.1
 EVAL_TIME = datetime(2023, 7, 20, 13, 0)
@@ -279,6 +276,10 @@ class TestShipModelPerformance:
     Generic tests of the physical behaviour of every available ship model: dependence of power and fuel rate on the
     boat speed and on the directions of wind and waves. Figures are saved if pytest is run with ``--plots`` and are
     collected in a pdf report if additionally ``--ship_report PATH`` is given.
+
+    Ship models whose class variable ``is_sensible`` is ``True`` must not show absolute values of power and fuel rate.
+    For them, the figures show power and fuel rate relative to their values in calm weather at ``BOAT_SMCR_SPEED`` and
+    course 0 deg, so only the speed and angular dependence is visible. Assertions do not print the values either.
     """
 
     # section headings of the pdf report, one per tested dependence
@@ -308,6 +309,9 @@ class TestShipModelPerformance:
         if ship_report is not None:
             ship_report.add(section, boat_type, fig)
 
+    # note added to the figure title if values are normalized
+    NORMALIZED_NOTE = "values relative to calm weather at SMCR speed"
+
     @staticmethod
     def to_plot_units(ship_params):
         """
@@ -319,6 +323,62 @@ class TestShipModelPerformance:
         power = ship_params.get_power().to(u.kiloWatt).value
         fuel_rate = ship_params.get_fuel_rate().to(u.kg / u.hour).value
         return power, fuel_rate
+
+    @staticmethod
+    def is_sensible(boat):
+        """
+        Check whether a ship model must not show absolute values of power and fuel rate. The flag is read from the
+        boat object, so it is found no matter whether it is set as class variable or in ``__init__``. Ship models
+        without ``is_sensible`` show absolute values.
+
+        :rtype: bool
+        """
+        return bool(getattr(boat, "is_sensible", False))
+
+    def reference_values(self, boat_factory, speed):
+        """
+        Power and fuel rate in calm weather at ``speed`` and course 0 deg, used to normalize the values of sensible
+        ship models.
+
+        :param speed: boat speed [m/s]
+        :type speed: float
+        :return: power [kW], fuel rate [kg/h]
+        :rtype: tuple[float, float]
+        """
+        power, fuel_rate = self.to_plot_units(power_sweep(boat_factory(), courses=0., speeds=speed))
+        return power[0], fuel_rate[0]
+
+    def to_report_values(self, boat, power, fuel_rate, power_ref, fuel_rate_ref):
+        """
+        Values and axis labels for the figures: absolute values for ordinary ship models; values relative to
+        ``power_ref`` and ``fuel_rate_ref`` for sensible ship models (see ``is_sensible``). Power and fuel rate are
+        normalized separately so that also their ratio (specific fuel consumption) is not visible.
+
+        :param power: power [kW]
+        :type power: numpy.ndarray
+        :param fuel_rate: fuel rate [kg/h]
+        :type fuel_rate: numpy.ndarray
+        :param power_ref: reference power [kW]
+        :type power_ref: float
+        :param fuel_rate_ref: reference fuel rate [kg/h]
+        :type fuel_rate_ref: float
+        :return: power, fuel rate, label of power, label of fuel rate
+        :rtype: tuple[numpy.ndarray, numpy.ndarray, str, str]
+        """
+        if self.is_sensible(boat):
+            return power / power_ref, fuel_rate / fuel_rate_ref, "power / reference power", \
+                "fuel rate / reference fuel rate"
+        return power, fuel_rate, "power [kW]", "fuel rate [kg/h]"
+
+    def title(self, boat, boat_type, text):
+        """
+        Figure title; mentions the normalization for sensible ship models.
+
+        :rtype: str
+        """
+        if self.is_sensible(boat):
+            text = f"{text} ({self.NORMALIZED_NOTE})"
+        return f"{boat_type}: {text}"
 
     def plot_angular_dependence(self, plt, ship_report, section, boat_factory, ship_config_dict, boat_type, weather_key,
                                 weather_values, label, weather_unit, weather_fixed):
@@ -342,6 +402,7 @@ class TestShipModelPerformance:
         speed = ship_config_dict["BOAT_SMCR_SPEED"]
         boats = [boat_factory(**{weather_key: value}, **weather_fixed) for value in weather_values]
         self.skip_constant_fuel_boat(boats[0], plt)
+        power_ref, fuel_rate_ref = self.reference_values(boat_factory, speed)
 
         fig = plt.figure(figsize=(11, 5))
         ax_power = fig.add_subplot(1, 2, 1, projection="polar")
@@ -349,15 +410,18 @@ class TestShipModelPerformance:
 
         for value, boat in zip(weather_values, boats):
             power, fuel_rate = self.to_plot_units(power_sweep(boat, courses=self.COURSES, speeds=speed))
+            power, fuel_rate, power_label, fuel_rate_label = self.to_report_values(boat, power, fuel_rate, power_ref,
+                                                                                   fuel_rate_ref)
             ax_power.plot(np.radians(self.COURSES), power, marker=".", label=f"{label} = {value} {weather_unit}")
             ax_fuel.plot(np.radians(self.COURSES), fuel_rate, marker=".", label=f"{label} = {value} {weather_unit}")
 
-        for ax, title in ((ax_power, "power [kW]"), (ax_fuel, "fuel rate [kg/h]")):
+        for ax, title in ((ax_power, power_label), (ax_fuel, fuel_rate_label)):
             ax.set_theta_zero_location("N")
             ax.set_theta_direction(-1)
             ax.set_title(title)
         ax_fuel.legend(loc="upper left", bbox_to_anchor=(1.05, 1.0))
-        fig.suptitle(f"{boat_type}: {label} from north, boat speed {speed} m/s, course clockwise from north")
+        fig.suptitle(self.title(boats[0], boat_type,
+                                f"{label} from north, boat speed {speed} m/s, course clockwise from north"))
         fig.tight_layout()
         self.add_to_report(ship_report, section, boat_type, fig)
 
@@ -372,23 +436,63 @@ class TestShipModelPerformance:
 
         speeds = ship_config_dict["BOAT_SMCR_SPEED"] * np.linspace(0.5, 1.5, 11)
         power, fuel_rate = self.to_plot_units(power_sweep(boat, courses=0., speeds=speeds))
+        power_ref, fuel_rate_ref = self.reference_values(boat_factory, ship_config_dict["BOAT_SMCR_SPEED"])
+        power_plot, fuel_rate_plot, power_label, fuel_rate_label = self.to_report_values(boat, power, fuel_rate,
+                                                                                         power_ref, fuel_rate_ref)
 
         fig = plt.figure(figsize=(11, 4.5))
         ax_power = fig.add_subplot(1, 2, 1)
         ax_fuel = fig.add_subplot(1, 2, 2)
-        ax_power.plot(speeds, power, marker="o")
+        ax_power.plot(speeds, power_plot, marker="o")
         ax_power.set_xlabel("boat speed [m/s]")
-        ax_power.set_ylabel("power [kW]")
-        ax_fuel.plot(speeds, fuel_rate, marker="o")
+        ax_power.set_ylabel(power_label)
+        ax_fuel.plot(speeds, fuel_rate_plot, marker="o")
         ax_fuel.set_xlabel("boat speed [m/s]")
-        ax_fuel.set_ylabel("fuel rate [kg/h]")
-        fig.suptitle(f"{boat_type}: speed dependence in calm weather")
+        ax_fuel.set_ylabel(fuel_rate_label)
+        fig.suptitle(self.title(boat, boat_type, "speed dependence in calm weather"))
         fig.tight_layout()
         self.add_to_report(ship_report, self.SECTION_SPEED, boat_type, fig)
         plt.saveas = f"test_power_and_fuel_rate_increase_with_speed_{boat_type}.png"
 
-        assert np.all(np.diff(power) > 0)
-        assert np.all(np.diff(fuel_rate) > 0)
+        # custom messages: pytest then does not print the (possibly sensible) values if an assertion fails
+        assert np.all(np.diff(power) > 0), "power does not increase strictly monotonically with the boat speed"
+        assert np.all(np.diff(fuel_rate) > 0), "fuel rate does not increase strictly monotonically with the boat speed"
+
+    def test_to_report_values_normalizes_only_sensible_boats(self):
+        """
+        Test that power and fuel rate are normalized to the reference values for ship models with
+        ``is_sensible = True`` and passed unchanged otherwise. The flag can be set as class variable or in
+        ``__init__``.
+        """
+        class OrdinaryBoat:
+            pass
+
+        class NotSensibleBoat:
+            is_sensible = False
+
+        class SensibleClassVariableBoat:
+            is_sensible = True
+
+        class SensibleInitBoat:
+            def __init__(self):
+                self.is_sensible = True
+
+        power = np.array([100., 200., 400.])
+        fuel_rate = np.array([20., 40., 80.])
+
+        for boat in (OrdinaryBoat(), NotSensibleBoat()):
+            p, f, p_label, f_label = self.to_report_values(boat, power, fuel_rate, 200., 40.)
+            assert np.array_equal(p, power)
+            assert np.array_equal(f, fuel_rate)
+            assert p_label == "power [kW]"
+            assert f_label == "fuel rate [kg/h]"
+
+        for boat in (SensibleClassVariableBoat(), SensibleInitBoat()):
+            p, f, p_label, f_label = self.to_report_values(boat, power, fuel_rate, 200., 40.)
+            assert np.allclose(p, [0.5, 1., 2.])
+            assert np.allclose(f, [0.5, 1., 2.])
+            assert p_label == "power / reference power"
+            assert f_label == "fuel rate / reference fuel rate"
 
     def test_angular_dependence_on_wind_direction(self, boat_factory, plt, ship_report, ship_config_dict, boat_type):
         """
