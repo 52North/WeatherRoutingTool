@@ -46,6 +46,15 @@ def pytest_addoption(parser):
     parser.addoption("--ship_config", action="append", default=[], metavar="BOAT_TYPE=PATH",
                      help="Ship config (json) used for BOAT_TYPE in the generic ship-model tests of "
                           "tests/ship/test_ship.py. Can be given multiple times.")
+    parser.addoption("--ship_report", action="store", default=None, metavar="PATH",
+                     help="Write the monitoring plots of the generic ship-model tests of tests/ship/test_ship.py "
+                          "to a pdf report at PATH. Requires --plots.")
+
+
+def pytest_configure(config):
+    # without --plots, the pytest-plt fixture 'plt' is a mock that creates no figures for the report
+    if config.getoption("ship_report") and not config.getvalue("plots"):
+        raise pytest.UsageError("--ship_report requires --plots")
 
 
 @pytest.fixture()
