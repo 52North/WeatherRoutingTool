@@ -158,6 +158,37 @@ def test_field_and_coverage(file_service):
     assert file_service.coverage() == weather.intersection(depth)
 
 
+def test_setup_checks_required_coverage():
+    """
+    Test that the setup fails if a requested variable does not cover the area and time range of the routing; static
+    variables are only checked for the area. The error names the variables and their coverage.
+    """
+    provider = FileProvider(WEATHER_FILE, DEPTH_FILE)
+    weather, depth = provider.coverage('eastward_wind'), provider.coverage('sea_floor_depth')
+    area = weather.intersection(depth)
+    inside = Coverage(area.lat_min + 0.1, area.lat_max - 0.1, area.lon_min + 0.1, area.lon_max - 0.1,
+                      weather.time_start, weather.time_end)
+
+    def service(required):
+        result = EnvironmentalDataService(provider, required_coverage=required)
+        result.request(WIND + ['sea_floor_depth'], 'test')
+        return result
+
+    service(inside).setup()
+
+    too_late = Coverage(inside.lat_min, inside.lat_max, inside.lon_min, inside.lon_max, weather.time_start,
+                        datetime(2030, 1, 1))
+    with pytest.raises(WRTEnvironmentalDataError, match="does not cover the area and time range") as excinfo:
+        service(too_late).setup()
+    assert f"eastward_wind, northward_wind only cover {weather}" in str(excinfo.value)
+    assert 'sea_floor_depth' not in str(excinfo.value)
+
+    too_large = Coverage(inside.lat_min, inside.lat_max + 10, inside.lon_min, inside.lon_max)
+    with pytest.raises(WRTEnvironmentalDataError) as excinfo:
+        service(too_large).setup()
+    assert 'eastward_wind' in str(excinfo.value) and 'sea_floor_depth' in str(excinfo.value)
+
+
 def test_service_with_synthetic_provider():
     """
     Test the service with synthetic data: constant values are sampled with the catalogue units.

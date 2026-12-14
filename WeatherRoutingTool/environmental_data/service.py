@@ -73,9 +73,13 @@ class EnvironmentalDataService:
     :param providers: the provider (for now at most one; a list is accepted for later extensions), or None if no
         environmental data is used (then no variable can be requested)
     :type providers: EnvironmentalDataProvider or list of EnvironmentalDataProvider or None
+    :param required_coverage: area and time range of the routing run that every requested variable has to cover
+        (static variables only the area); None for no check
+    :type required_coverage: Coverage or None
     """
 
-    def __init__(self, providers: Union[EnvironmentalDataProvider, Sequence[EnvironmentalDataProvider], None]):
+    def __init__(self, providers: Union[EnvironmentalDataProvider, Sequence[EnvironmentalDataProvider], None],
+                 required_coverage: Optional[Coverage] = None):
         if providers is None:
             providers = []
         elif isinstance(providers, EnvironmentalDataProvider):
@@ -83,6 +87,7 @@ class EnvironmentalDataService:
         if len(providers) > 1:
             raise WRTEnvironmentalDataError("At most one environmental data provider can be configured")
         self.providers = list(providers)
+        self.required_coverage = required_coverage
         self._requests: list[VariableRequest] = []
         self._datasets: dict[str, xr.Dataset] = {}  # canonical name → dataset that contains it
         self._interpolators: dict[str, RegularGridInterpolator] = {}
@@ -119,11 +124,15 @@ class EnvironmentalDataService:
         """
         Check the requests against the provider and load the requested variables.
 
-        :raises WRTEnvironmentalDataError: if a requested variable is not available
+        Before loading, the coverage of every requested variable is checked against ``required_coverage``.
+
+        :raises WRTEnvironmentalDataError: if a requested variable is not available or does not cover the area and
+            time range of the routing run
         """
         if self._is_set_up:
             return
         resolution = resolve(self._requests, self.providers)
+        self._check_coverage(resolution)
         catalogue = variable_catalogue()
         by_provider = defaultdict(list)
         for name in self.requested_variables:
@@ -235,6 +244,20 @@ class EnvironmentalDataService:
     # ------------------------------------------------------------------------------------------------------------
     # helpers
     # ------------------------------------------------------------------------------------------------------------
+    def _check_coverage(self, resolution):
+        """Check that every requested variable covers ``required_coverage``; variables are grouped by coverage."""
+        if self.required_coverage is None:
+            return
+        not_covered = defaultdict(list)  # coverage -> variables
+        for name in self.requested_variables:
+            coverage = resolution[name].coverage(name)
+            if not coverage.covers(self.required_coverage):
+                not_covered[coverage].append(name)
+        if not_covered:
+            details = '; '.join(f"{', '.join(names)} only cover {coverage}" for coverage, names in not_covered.items())
+            raise WRTEnvironmentalDataError(f"The environmental data does not cover the area and time range of the "
+                                            f"routing ({self.required_coverage}): {details}")
+
     def _check_requested(self, variables) -> list[str]:
         if not self._is_set_up:
             raise WRTEnvironmentalDataError("The environmental data has not been set up")

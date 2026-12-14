@@ -6,7 +6,9 @@ from pathlib import Path
 from geovectorslib import geod
 
 from WeatherRoutingTool.config import Config
-from WeatherRoutingTool.utils.errors import ERROR_MESSAGES, WRTConfigError, WRTErrorCodes
+from WeatherRoutingTool.routing_setup import setup_routing
+from WeatherRoutingTool.ship.ship_config import ShipConfig
+from WeatherRoutingTool.utils.errors import ERROR_MESSAGES, WRTConfigError, WRTEnvironmentalDataError, WRTErrorCodes
 
 
 def load_example_config(config_dir):
@@ -162,12 +164,18 @@ def test_route_map_compatibility(config_dir):
 
 
 def test_weather_start_time_compatibility(config_dir):
-    config_data, _ = load_example_config(config_dir)
+    """
+    Test that weather data that does not cover the routing time range is rejected when the environmental data is set
+    up (the configuration itself does not open the data files).
+    """
+    config_data, config_path = load_example_config(config_dir)
     config_data["DEPARTURE_TIME"] = "2022-04-01T11:11Z"
-    with pytest.raises(WRTConfigError) as excinfo:
-        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+    config = Config.assign_config(init_mode="from_dict", config_dict=config_data)
+    assert config._DATA_MODE_WEATHER == 'from_file'
 
-    assert_config_error(excinfo, "Weather data does not cover the full routing time range.")
+    env, _, _, _ = setup_routing(config, ShipConfig.assign_config(path=config_path))
+    with pytest.raises(WRTEnvironmentalDataError, match="does not cover the area and time range of the routing"):
+        env.setup()
 
 
 @pytest.mark.parametrize("boat_speed,arrival_time,mut_type,cross_type,ierr", [

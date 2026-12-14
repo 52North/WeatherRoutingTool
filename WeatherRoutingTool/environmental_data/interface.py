@@ -73,6 +73,23 @@ class Coverage:
         return Coverage(max(self.lat_min, other.lat_min), min(self.lat_max, other.lat_max),
                         max(self.lon_min, other.lon_min), min(self.lon_max, other.lon_max), time_start, time_end)
 
+    def covers(self, other: 'Coverage') -> bool:
+        """
+        Return whether the area of ``other`` is inside this coverage, and its time range as well if both have one (a
+        static coverage covers every time range).
+        """
+        inside = (self.lat_min <= other.lat_min and other.lat_max <= self.lat_max and
+                  self.lon_min <= other.lon_min and other.lon_max <= self.lon_max)
+        if self.time_start is not None and other.time_start is not None:
+            inside = inside and self.time_start <= other.time_start and other.time_end <= self.time_end
+        return inside
+
+    def __str__(self):
+        text = f"lat {self.lat_min:g}…{self.lat_max:g}, lon {self.lon_min:g}…{self.lon_max:g}"
+        if self.time_start is not None:
+            text += f", time {self.time_start:%Y-%m-%d %H:%M}…{self.time_end:%Y-%m-%d %H:%M}"
+        return text
+
     def contains(self, lat, lon, time=None) -> np.ndarray:
         """Return for every point whether it is inside the area (and the time range, if ``time`` is given)."""
         lat, lon = np.asarray(lat), np.asarray(lon)

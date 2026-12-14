@@ -6,11 +6,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional, Self, Union, Dict
 
-import pandas as pd
 from geovectorslib import geod
 from pydantic import BaseModel, Field, field_validator, model_validator, PrivateAttr, ValidationError, ValidationInfo
 
-from WeatherRoutingTool.environmental_data.files import open_environmental_file
 from WeatherRoutingTool.utils.errors import WRTConfigError
 from WeatherRoutingTool.utils.plugins import SHIP_ENTRY_POINT_GROUP, plugin_entry_points
 
@@ -435,92 +433,24 @@ class Config(BaseModel):
         return self
 
     @model_validator(mode='after')
-    def check_route_weather_data_compatibility(self) -> Self:
+    def set_data_modes(self) -> Self:
         """
-        Check that the route runs inside the map that has weather data available
-        considering place and time
-        :raises ValueError: Weather data doesn't cover map
-        :raises ValueError: Weather data doesn't cover full routing time range
-        :raises ValueError: Weather data has no time dimension
-        :return: Config object with validated WEATHER_DATA regarding place and time
+        Set whether the weather and depth data are read from file, downloaded or not used.
+
+        The Dijkstra and GCR Slider algorithms do not use environmental data ('skip'). Otherwise, existing files
+        (``WEATHER_DATA``, ``DEPTH_DATA``) are read ('from_file') and missing ones are downloaded ('automatic'). The
+        files are not opened here: whether the data covers the area and time range of the routing is checked when
+        the environmental data is set up (see ``routing_setup.routing_coverage``).
+
+        :return: Config object with the data modes set
         :rtype: WeatherRoutingTool.config.Config
         """
-        # The Dijkstra and GCR Slider algorithms do not consider weather data at the moment
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_WEATHER = 'skip'
-            return self
-        if self.WEATHER_DATA.exists():
-            try:
-                ds = open_environmental_file(self.WEATHER_DATA)
-
-                # Check lat/lon bounds
-                lat = ds['latitude'].values
-                lon = ds['longitude'].values
-                map_coords = self.DEFAULT_MAP
-                if map_coords:
-                    lat_min, lon_min, lat_max, lon_max = map_coords
-                    if not (lat.min() <= lat_min <= lat.max() and
-                            lat.min() <= lat_max <= lat.max() and
-                            lon.min() <= lon_min <= lon.max() and
-                            lon.min() <= lon_max <= lon.max()):
-                        logger.info(f"Map coverage of WEATHER_DATA:[{lat.min()},{lon.min()}, {lat.max()}, {lon.max()}]")
-                        logger.info(f"DEFAULT_MAP:{self.DEFAULT_MAP}")
-                        raise ValueError("Weather data does not cover the map region.")
-
-                # Check time coverage
-                if 'time' in ds:
-                    start = self.DEPARTURE_TIME
-                    end = start + timedelta(hours=self.TIME_FORECAST)
-                    times = pd.to_datetime(ds['time'].values)
-                    if not (times.min() <= start <= times.max() and times.min() <= end <= times.max()):
-                        logger.info("Time coverage of WEATHER_DATA: "
-                                    f"[{times.min()}, {times.max()}]")
-                        logger.info(f"DEPARTURE_TIME: {self.DEPARTURE_TIME}")
-                        logger.info(f"Time until which a weather forecast should exist: {end}")
-                        raise ValueError("Weather data does not cover the full routing time range.")
-                else:
-                    raise ValueError("Weather data missing time dimension.")
-
-            except Exception as e:
-                raise ValueError(f"Failed to validate weather data: {e}")
-        else:
-            self._DATA_MODE_WEATHER = 'automatic'
-        return self
-
-    @model_validator(mode='after')
-    def check_route_depth_data_compatibility(self) -> Self:
-        """
-        Check that the route runs inside the map that has depth data available
-        considering only place as the depth data is time independent
-
-        :raises ValueError: Depth data doesn't cover map
-        :return: Config object with validated DEPTH_DATA regarding place
-        :rtype: WeatherRoutingTool.config.Config
-        """
-        # The Dijkstra and GCR Slider algorithms do not consider depth data at the moment
-        if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_DEPTH = 'skip'
             return self
-        if self.DEPTH_DATA.exists():
-            try:
-                ds = open_environmental_file(self.DEPTH_DATA, ['sea_floor_depth'])
-
-                # Check lat/lon bounds
-                lat = ds['latitude'].values
-                lon = ds['longitude'].values
-                map_coords = self.DEFAULT_MAP
-                if map_coords:
-                    lat_min, lon_min, lat_max, lon_max = map_coords
-                    if not (lat.min() <= lat_min <= lat.max() and
-                            lat.min() <= lat_max <= lat.max() and
-                            lon.min() <= lon_min <= lon.max() and
-                            lon.min() <= lon_max <= lon.max()):
-                        raise ValueError("Depth data does not cover the map region.")
-
-            except Exception as e:
-                raise ValueError(f"Failed to validate depth data: {e}")
-        else:
-            self._DATA_MODE_DEPTH = 'automatic'
+        self._DATA_MODE_WEATHER = 'from_file' if self.WEATHER_DATA.exists() else 'automatic'
+        self._DATA_MODE_DEPTH = 'from_file' if self.DEPTH_DATA.exists() else 'automatic'
         return self
 
     @field_validator('BOAT_SPEED', mode='after')

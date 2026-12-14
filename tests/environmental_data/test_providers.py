@@ -61,6 +61,20 @@ def test_coverage_intersection_and_contains():
     assert depth.contains(52, 1, np.datetime64('2030-01-01'))
 
 
+def test_coverage_covers():
+    """
+    Test that ``covers`` checks the area and the time range, and that static coverages are only compared by area.
+    """
+    weather = Coverage(50, 55, 0, 10, datetime(2025, 1, 1), datetime(2025, 1, 3))
+    route = Coverage(51, 54, 1, 9, datetime(2025, 1, 1, 12), datetime(2025, 1, 2))
+    assert weather.covers(route)
+    assert not weather.covers(Coverage(51, 56, 1, 9, route.time_start, route.time_end))  # area
+    assert not weather.covers(Coverage(51, 54, 1, 9, datetime(2024, 12, 31), route.time_end))  # time
+    assert Coverage(50, 55, 0, 10).covers(route)  # static data covers every time range
+    assert weather.covers(Coverage(51, 54, 1, 9))
+    assert str(route) == 'lat 51…54, lon 1…9, time 2025-01-01 12:00…2025-01-02 00:00'
+
+
 def test_forecast_time_range():
     """
     Test that the time range is widened by half a resolution step and rounded to the resolution.
