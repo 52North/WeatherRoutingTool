@@ -191,10 +191,12 @@ class RouteParams:
         Write the route as GeoJSON FeatureCollection of points to a file.
 
         Every coordinate pair (``count + 2`` points) is written as point feature with the coordinates in the order
-        (longitude, latitude). The properties of every point are the time, the fuel type, the outputs of the
-        consumption model (names and units from the output catalogue) and the environmental values (canonical names
-        and units from the variable catalogue) as ``{"value": ..., "unit": ...}``. Only variables that are part of
-        the route are written. For the destination, all values are null.
+        (longitude, latitude). The properties of every point are the time, the fuel type (only if it is set), the
+        outputs of the consumption model (names and units from the output catalogue) and the environmental values
+        (canonical names and units from the variable catalogue) as ``{"value": ..., "unit": ...}``. Only variables
+        that are part of the route are written. The speed is always written; if the consumption model does not
+        provide it, it is derived from the waypoints (see ``get_speed_per_step``). For the destination, all values
+        are null.
 
         :param filename: path of the output file
         :type filename: str
@@ -205,7 +207,11 @@ class RouteParams:
 
         logger.info(f'Write route parameters to {filename}')
 
-        ship_specs = {name: self._ship_output_spec(name, values) for name, values in self.ship_state_per_step.items()}
+        outputs = dict(self.ship_state_per_step.items())
+        if 'speed' not in outputs:
+            outputs['speed'] = self.get_speed_per_step()
+        ship_specs = {name: self._ship_output_spec(name, values) for name, values in outputs.items()}
+        fuel_type = self.ship_state_per_step.fuel_type
         env_specs = {name: get_variable(name) for name in self.environment_per_step.names()}
 
         for i in range(0, self.count + 2):
@@ -217,10 +223,10 @@ class RouteParams:
             geometry['coordinates'] = [self.lons_per_step[i], self.lats_per_step[i]]
 
             properties['time'] = self.starttime_per_step[i]
-            properties['fuel_type'] = self.ship_state_per_step.fuel_type
+            if fuel_type is not None:
+                properties['fuel_type'] = fuel_type
             for name, spec in ship_specs.items():
-                properties[spec.output_name] = self._to_property(self.ship_state_per_step[name], i, spec.output_unit,
-                                                                 spec.kind)
+                properties[spec.output_name] = self._to_property(outputs[name], i, spec.output_unit, spec.kind)
             for name, spec in env_specs.items():
                 properties[name] = self._to_property(self.environment_per_step[name], i, spec.unit)
 

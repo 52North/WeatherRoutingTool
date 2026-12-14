@@ -107,6 +107,32 @@ def test_geojson_format(tmp_path):
             assert prop['value'] is None, name
 
 
+def test_geojson_derived_speed_and_no_fuel_type(tmp_path):
+    '''
+    Test that the speed is written also if the consumption model does not provide it (derived from the waypoints),
+    and that the fuel type is only written if it is set.
+    '''
+    route = _route_with_results()
+    route.ship_state_per_step = ShipState({'fuel_rate': np.array([1.1, 1.2]) * u.kg / u.s})
+    filename = tmp_path / 'route.json'
+    route.write_to_geojson(filename)
+    features = json.loads(filename.read_text())['features']
+
+    expected_speed = route.get_speed_per_step().to_value(u.m / u.s)
+    for i, feature in enumerate(features):
+        properties = feature['properties']
+        assert 'fuel_type' not in properties
+        if i < len(expected_speed):
+            assert properties['speed'] == {'value': pytest.approx(expected_speed[i]), 'unit': 'm / s'}
+        else:
+            assert properties['speed'] == {'value': None, 'unit': 'm / s'}
+    assert 'speed' not in route.ship_state_per_step  # the ship state is not changed
+
+    route_read = RouteParams.from_file(filename)
+    assert route_read.ship_state_per_step.fuel_type is None
+    np.testing.assert_allclose(route_read.ship_state_per_step['speed'].to_value(u.m / u.s), expected_speed)
+
+
 def test_geojson_roundtrip(tmp_path):
     '''Test that a route read from file contains the same ship states and environmental values.'''
     route = _route_with_results()

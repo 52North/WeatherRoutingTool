@@ -346,11 +346,11 @@ The characteristics of the most optimal route(s) that has been/have been found b
 
 - coordinates; format: [lon, lat]
 - time; format: 'yyyy-mm-dd hh:mm:ss'
-- fuel type
+- fuel type (if set, see ``BOAT_FUEL_TYPE``)
 - the outputs of the consumption model, with names and units from the output catalogue (``WeatherRoutingTool/ship/output_catalogue.yaml``). Only outputs that the consumption model provides are written:
 
-  - speed (m/s, always provided)
-  - fuel_consumption (t/h, always provided)
+  - speed (m/s); always written: if the consumption model does not provide it, it is derived from the distance and time between the waypoints
+  - fuel_consumption (t/h)
   - engine_power (kW)
   - propeller_revolution (1/min)
   - calm_resistance, wind_resistance, wave_resistance, shallow_water_resistance, hull_roughness_resistance (N)
@@ -358,7 +358,7 @@ The characteristics of the most optimal route(s) that has been/have been found b
   - message
   - model-specific outputs of consumption models from plugins
 
-- the environmental values along the route, with canonical names (based on CF standard names) and units from the variable catalogue (``WeatherRoutingTool/environmental_data/catalogue.yaml``), e.g. ``sea_surface_wave_significant_height`` (m), ``sea_surface_wave_from_direction`` (degree), ``eastward_wind`` (m/s) or ``sea_water_temperature`` (°C). Only variables that the consumption model has sampled are written.
+- the environmental values along the route, with canonical names (based on CF standard names) and units from the variable catalogue (``WeatherRoutingTool/environmental_data/catalogue.yaml``), e.g. ``sea_surface_wave_significant_height`` (m), ``sea_surface_wave_from_direction`` (degree), ``eastward_wind`` (m/s) or ``sea_water_temperature`` (°C). All variables used by the routing run are written, i.e. those requested by the consumption model, the constraints (e.g. ``sea_floor_depth`` for the water depth constraint), the routing algorithm and the graphics.
 
 Values are written as ``{"value": ..., "unit": ...}`` (units as astropy unit strings); missing values are null. Example:
 
