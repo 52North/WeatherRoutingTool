@@ -748,13 +748,19 @@ class IsoBased(RoutingAlg):
         bs = self.get_boat_speed()
         bs_array = np.repeat(bs, (self.routing_step.get_courses().shape[0]), axis=0)
 
+        lats = self.routing_step.get_start_point('lat')
+        lons = self.routing_step.get_start_point('lon')
+        time = self.routing_step.get_time()
+        env = boat.env.sample(boat.required_environment(), lats, lons, time)
+
         # TODO: check whether changes on IntegrateGeneticAlgorithm should be applied here
-        ship_params, env = boat.get_ship_parameters(
+        ship_params = boat.get_ship_parameters(
             courses=self.routing_step.get_courses(),
-            lats=self.routing_step.get_start_point('lat'),
-            lons=self.routing_step.get_start_point('lon'),
-            time=self.routing_step.get_time(),
+            lats=lats,
+            lons=lons,
+            time=time,
             speed=bs_array,
+            environment=env,
             unique_coords=True
         )
         return bs_array, ship_params, env

@@ -302,8 +302,10 @@ class TestMariPowerTanker:
 
         waypoint_dict = RouteParams.get_per_waypoint_coords(route_lons, route_lats, start_time, bs)
 
-        ship_params, env = pol.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                                   waypoint_dict['start_lons'], waypoint_dict['start_times'], bs)
+        env = pol.env.sample(pol.required_environment(), waypoint_dict['start_lats'], waypoint_dict['start_lons'],
+                             waypoint_dict['start_times'])
+        pol.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                waypoint_dict['start_lons'], waypoint_dict['start_times'], bs, env)
 
         ds = xr.open_dataset(pol.courses_path)
         test_lat_start = ds.lat
@@ -349,7 +351,8 @@ class TestMariPowerTanker:
         pol = maripower_tanker
         pol.use_depth_data = False
 
-        ship_params, env = pol.get_ship_parameters(courses, lats, lons, time, bs, True)
+        env = pol.env.sample(pol.required_environment(), lats, lons, time)
+        ship_params = pol.get_ship_parameters(courses, lats, lons, time, bs, env, True)
         power = ship_params['power']
         rwind = ship_params['r_wind']
 
@@ -430,12 +433,14 @@ class TestMariPowerTanker:
         pol_maripower.set_ship_property('WaveForcesFactor', 0)
 
         pol_maripower.use_depth_data = False
-        ship_params_maripower, env_maripower = pol_maripower.get_ship_parameters(
-            courses, lats, lons, time, bs, True)
+        env_maripower = pol_maripower.env.sample(pol_maripower.required_environment(), lats, lons, time)
+        ship_params_maripower = pol_maripower.get_ship_parameters(courses, lats, lons, time, bs, env_maripower, True)
         rwind_maripower = ship_params_maripower['r_wind']
         P_maripower = ship_params_maripower['power']
 
-        ship_params_simple, env_simple = direct_power_boat_manual.get_ship_parameters(courses, lats, lons, time, bs)
+        env_simple = direct_power_boat_manual.env.sample(direct_power_boat_manual.required_environment(), lats, lons,
+                                                         time)
+        ship_params_simple = direct_power_boat_manual.get_ship_parameters(courses, lats, lons, time, bs, env_simple)
         r_wind_simple = ship_params_simple['r_wind']
         P_simple = ship_params_simple['power']
 

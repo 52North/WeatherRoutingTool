@@ -12,7 +12,7 @@ from WeatherRoutingTool.environmental_data.service import EnvironmentalDataServi
 from WeatherRoutingTool.ship.output_catalogue import OutputSpec, resolve_outputs
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.ship_state import ShipState
-from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError
+from WeatherRoutingTool.utils.errors import WRTConfigError
 
 logger = logging.getLogger('WRT.ship')
 
@@ -24,12 +24,13 @@ class Boat(ABC):
     - Sub-classes (for example `MariPowerTanker`, `DirectPowerBoat` or `SailingBoat`) implement
         vessel-specific power and fuel estimation methods. This class provides shared
         functionality used by all boat types such as keeping basic ship parameters
-        (draught, under-keel clearance) and sampling environmental data along the route.
+        (draught, under-keel clearance) and requesting environmental data.
     - Sub-classes should implement vessel-specific behaviour by overriding
         ``get_ship_parameters``. Individual methods are documented on the method
         itself.
     - Environmental data is provided by the ``EnvironmentalDataService`` that is set with ``set_environment``;
-        the variables it has to provide are declared by ``required_environment``.
+        the variables it has to provide are declared by ``required_environment``. The WRT samples them along the
+        route and passes them to ``get_ship_parameters``.
 
     :param under_keel_clearance: Minimum clearance below the hull as defined in
         the ship configuration.
@@ -134,13 +135,16 @@ class Boat(ABC):
         return result.check_outputs(self.output_specs, type(self).__name__)
 
     @abstractmethod
-    def get_ship_parameters(self, courses, lats, lons, time, speed,
-                            unique_coords=False) -> tuple[ShipState, EnvironmentAlongRoute]:
-        """Return the ship states and the environmental values for the requested positions and times.
+    def get_ship_parameters(self, courses, lats, lons, time, speed, environment: EnvironmentAlongRoute,
+                            unique_coords=False) -> ShipState:
+        """Return the ship states for the requested positions, times and environmental values.
 
         Sub-classes must override this method to provide vessel-specific power,
         RPM and fuel estimations. The ship state needs to contain exactly the
         outputs declared by ``provided_outputs`` (use ``make_ship_state``).
+
+        The environmental values are sampled by the WRT at the start points and times of the segments; they contain
+        the variables of ``required_environment`` with canonical names and units of the variable catalogue.
 
         :param courses: course angles for each routing segment (radians or degrees
             depending on caller conventions).
@@ -153,11 +157,13 @@ class Boat(ABC):
         :type time: array-like
         :param speed: speeds to evaluate at (one per segment).
         :type speed: array-like
+        :param environment: environmental values at the start points of the segments (one per segment)
+        :type environment: EnvironmentAlongRoute
         :param unique_coords: if True, the implementation may assume coordinates
             are unique and optimise lookups accordingly.
         :type unique_coords: bool
-        :return: ship state and environmental values, one value per requested segment
-        :rtype: tuple[ShipState, EnvironmentAlongRoute]
+        :return: ship state, one value per requested segment
+        :rtype: ShipState
         """
         raise NotImplementedError()
 
@@ -168,29 +174,6 @@ class Boat(ABC):
         print relevant initialisation values (e.g. fuel rate or geometry).
         """
         return None
-
-    def evaluate_weather(self, lats, lons, time) -> EnvironmentAlongRoute:
-        """Sample the environmental values at the given positions and times.
-
-        The variables of ``required_environment`` are taken from the nearest grid point in time and space (see
-        ``EnvironmentalDataService.sample``). Values that are missing in the weather data are NaN.
-
-        :param lats: latitudes for the lookups.
-        :type lats: array-like
-        :param lons: longitudes for the lookups.
-        :type lons: array-like
-        :param time: times for the lookups (array-like, datetime-like objects).
-        :type time: array-like
-        :return: environmental values with canonical names and catalogue units
-        :rtype: EnvironmentAlongRoute
-        """
-        variables = self.required_environment()
-        if not variables:
-            return EnvironmentAlongRoute()
-        if self.env is None:
-            raise WRTInternalError(f"No environmental data set for ship model '{type(self).__name__}' "
-                                   "(see Boat.set_environment)")
-        return self.env.sample(variables, lats, lons, time)
 
     def load_data(self):
         """Optional hook to (re)load vessel-specific data.
@@ -227,10 +210,9 @@ class ConstantFuelBoat(Boat):
     def provided_outputs(self):
         return ['fuel_rate', 'speed']
 
-    def get_ship_parameters(self, courses, lats, lons, time, speed, unique_coords=False):
+    def get_ship_parameters(self, courses, lats, lons, time, speed, environment, unique_coords=False):
         n_requests = len(courses)
-        ship_state = self.make_ship_state({
+        return self.make_ship_state({
             'fuel_rate': np.full(n_requests, self.fuel_rate.value) * self.fuel_rate.unit,
             'speed': speed,
         })
-        return ship_state, EnvironmentAlongRoute()

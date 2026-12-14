@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from astropy import units as u
 
+from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
 from WeatherRoutingTool.ship.output_catalogue import OutputSpec, output_catalogue, output_name_to_spec, resolve_outputs
 from WeatherRoutingTool.ship.ship import ConstantFuelBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
@@ -97,12 +98,12 @@ def test_check_outputs():
 def test_constant_fuel_boat():
     boat = ConstantFuelBoat(_constant_fuel_config())
     speed = np.full(3, 6.) * u.m / u.s
-    result, env = boat.get_ship_parameters(np.zeros(3) * u.degree, np.zeros(3), np.zeros(3), np.zeros(3), speed)
+    result = boat.get_ship_parameters(np.zeros(3) * u.degree, np.zeros(3), np.zeros(3), np.zeros(3), speed,
+                                      EnvironmentAlongRoute())
     assert set(result.names()) == {'fuel_rate', 'speed'}
     np.testing.assert_allclose(result['fuel_rate'].value, 0.5)
     np.testing.assert_allclose(result['speed'].value, 6.)
     assert result.fuel_type == 'MGO'
-    assert len(env) == 0
 
 
 def test_output_references():

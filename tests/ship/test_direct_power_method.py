@@ -311,7 +311,7 @@ class TestDPM:
         check whether values of weather data are correctly read from file
     '''
 
-    def test_evaluate_weather_for_direct_power_method(self, data_dir, direct_power_boat):
+    def test_get_ship_parameters_with_sampled_weather(self, data_dir, direct_power_boat):
         # dummy weather file
         print('DATA_DIR: ', data_dir)
         weather_data = xr.open_dataset(os.path.join(data_dir, 'tests_weather_data.nc'))
@@ -328,12 +328,12 @@ class TestDPM:
         time_test = np.array([time_single, time_single, time_single, time_single, time_single, time_single])
         speed = np.full(6, 6) * u.meter / u.second
 
-        # dummy course netCDF
-        ship_state, env = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed)
+        ship_env = direct_power_boat.env.sample(direct_power_boat.required_environment(), lat_test, lon_test,
+                                                time_test)
+        ship_state = direct_power_boat.get_ship_parameters(courses_test, lat_test, lon_test, time_test, speed,
+                                                           ship_env)
         assert set(ship_state.names()) == {'fuel_rate', 'speed', 'power', 'r_wind'}
-        # the ship model only samples the variables it declares
-        assert set(env.names()) == set(direct_power_boat.required_environment())
-        ship_env = env
+        assert np.all(np.isfinite(ship_state['fuel_rate']))
 
         def expected(source_name, i, **sel):
             # missing values stay NaN (no fill value)
@@ -356,7 +356,7 @@ class TestDPM:
             ('sea_water_temperature', 'thetao', {'depth': 0.5}, 1., 0.00001),
             ('sea_water_salinity', 'so', {'depth': 0.5}, 0.001, 0.00001),
         ]
-        # the values of all variables of the weather file are read correctly (sampled in the same way)
+        # the values of all variables of the weather file are read correctly
         env = direct_power_boat.env.sample([check[0] for check in checks] + ['surface_temperature'],
                                            lat_test, lon_test, time_test)
         for name in ship_env.names():

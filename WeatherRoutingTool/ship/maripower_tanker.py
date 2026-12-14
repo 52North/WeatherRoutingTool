@@ -316,7 +316,9 @@ class MariPowerTanker(Boat):
 
     ##
     # main function for communication with mariPower package (see documentation above)
-    def get_ship_parameters(self, courses, lats, lons, time, speed, unique_coords=False):
+    def get_ship_parameters(self, courses, lats, lons, time, speed, environment, unique_coords=False):
+        # mariPower reads the environmental data itself from the weather file (see weather_adapter); the sampled
+        # values (environment) are not used
         assert speed.shape == time.shape
         self.write_netCDF_courses(courses, lats, lons, time, speed, unique_coords)
 
@@ -324,10 +326,9 @@ class MariPowerTanker(Boat):
         # ds = self.get_fuel_netCDF_dummy(ds, courses, wind)
         ds = self.get_fuel_netCDF()
         ship_state = self.extract_params_from_netCDF(ds)
-        env = self.evaluate_weather(lats, lons, time)
         ds.close()
 
-        return ship_state, env
+        return ship_state
 
     def required_environment(self):
         # mariPower reads these variables itself from the weather file (see weather_adapter); declaring them makes

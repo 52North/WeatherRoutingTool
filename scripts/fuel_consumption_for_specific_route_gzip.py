@@ -36,8 +36,10 @@ def run_maripower_test_scenario(calmfactor, windfactor, wavefactor, waypoint_dic
 
     print('Running maripower setting ' + maripower_scenario)
 
-    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                                        waypoint_dict['start_lons'], time[:-1], sog)
+    environment = boat.env.sample(boat.required_environment(), waypoint_dict['start_lats'],
+                                  waypoint_dict['start_lons'], time[:-1])
+    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                           waypoint_dict['start_lons'], time[:-1], sog, environment)
 
     start = (lat[0], lon[0])
     finish = (lat[-1], lon[-1])
@@ -71,8 +73,10 @@ def run_dpm_test_scenario(waypoint_dict, geojsondir, maripower_scenario, sog):
 
     print('Running direct power boat setting ' + maripower_scenario)
 
-    ship_params, environment = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
-                                                        waypoint_dict['start_lons'], time[:-1], sog)
+    environment = boat.env.sample(boat.required_environment(), waypoint_dict['start_lats'],
+                                  waypoint_dict['start_lons'], time[:-1])
+    ship_params = boat.get_ship_parameters(waypoint_dict['courses'], waypoint_dict['start_lats'],
+                                           waypoint_dict['start_lons'], time[:-1], sog, environment)
 
     start = (lat[0], lon[0])
     finish = (lat[-1], lon[-1])

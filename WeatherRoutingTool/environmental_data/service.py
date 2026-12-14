@@ -201,11 +201,15 @@ class EnvironmentalDataService:
         :type time: array-like or None
         :param method: ``'nearest'`` or ``'linear'``
         :type method: str
-        :return: values with canonical names and catalogue units, same shape as ``lat``
+        :return: values with canonical names and catalogue units, same shape as ``lat``; empty if no variables are
+            given (also if the service is not set up)
         :rtype: EnvironmentAlongRoute
         """
         if method not in METHODS:
             raise WRTEnvironmentalDataError(f"Unknown sampling method '{method}', must be one of {METHODS}")
+        variables = list(variables)
+        if not variables:
+            return EnvironmentAlongRoute()
         names = self._check_requested(variables)
         shape = np.shape(lat)
         lat = np.asarray(lat, dtype=float).ravel()

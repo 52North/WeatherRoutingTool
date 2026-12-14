@@ -8,6 +8,7 @@ import xarray as xr
 from astropy import units as u
 
 import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
 from WeatherRoutingTool.ship.ship import Boat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.errors import WRTInternalError, WRTFuelConsumptionError
@@ -422,16 +423,15 @@ class DirectPowerBoat(Boat):
             lons: np.ndarray,
             time: np.ndarray,
             speed: u.Quantity,
+            environment: EnvironmentAlongRoute,
             unique_coords=False
     ):
         """
-        :return: ship state (fuel rate, speed, power, wind resistance) and environmental values along the route
-        :rtype: tuple[WeatherRoutingTool.ship.ship_state.ShipState,
-            WeatherRoutingTool.environmental_data.environment_along_route.EnvironmentAlongRoute]
+        :return: ship state (fuel rate, speed, power, wind resistance)
+        :rtype: WeatherRoutingTool.ship.ship_state.ShipState
         """
         # calculate added resistances based on the environmental conditions
-        env = self.evaluate_weather(lats, lons, time)
-        resistances = self.evaluate_resistance(env, courses)
+        resistances = self.evaluate_resistance(environment, courses)
         added_resistance = resistances['r_wind'] + resistances['r_waves']
 
         P = self.get_power(added_resistance)
@@ -443,4 +443,4 @@ class DirectPowerBoat(Boat):
             'power': P,
             'r_wind': resistances['r_wind'],
         })
-        return ship_state, env
+        return ship_state

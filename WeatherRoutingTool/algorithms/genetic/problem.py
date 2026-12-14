@@ -153,12 +153,15 @@ class RoutingProblem(ElementwiseProblem):
             self.departure_time,
             bs, )
 
-        shipparams, environment = self.boat.get_ship_parameters(
+        environment = self.boat.env.sample(self.boat.required_environment(), route_dict['start_lats'],
+                                           route_dict['start_lons'], route_dict['start_times'])
+        shipparams = self.boat.get_ship_parameters(
             courses=route_dict['courses'],
             lats=route_dict['start_lats'],
             lons=route_dict['start_lons'],
             time=route_dict['start_times'],
             speed=bs,
+            environment=environment,
         )
 
         if "fuel_consumption" in self.objectives.keys():

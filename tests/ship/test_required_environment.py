@@ -54,7 +54,7 @@ def test_required_environment_is_abstract():
         def provided_outputs(self):
             return ['speed']
 
-        def get_ship_parameters(self, courses, lats, lons, time, speed, unique_coords=False):
+        def get_ship_parameters(self, courses, lats, lons, time, speed, environment, unique_coords=False):
             raise NotImplementedError()
 
     with pytest.raises(TypeError, match='required_environment'):
@@ -73,18 +73,14 @@ def test_constant_fuel_boat_requests_nothing(service, constant_fuel_ship_config)
     assert service.requested_variables == []
 
 
-def test_evaluate_weather_returns_only_the_variables_of_the_model(service, direct_power_ship_config):
+def test_sample_without_variables():
     """
-    The consumption model only samples its own variables, not those requested by other modules (here a constraint),
-    to keep the evaluation of the fuel consumption fast.
+    Sampling no variables gives an empty table, also without set-up or provider, so that callers can always sample
+    the variables of the consumption model.
     """
-    boat = DirectPowerBoat(direct_power_ship_config)
-    boat.set_environment(service)
-    service.request(['sea_floor_depth'], 'constraint WaterDepth')
-    service.setup()
-
-    env = boat.evaluate_weather(LATS, LONS, TIMES)
-    assert set(env.names()) == DIRECT_POWER_VARIABLES
+    service = EnvironmentalDataService(None)
+    env = service.sample((), LATS, LONS, TIMES)
+    assert len(env) == 0
 
 
 def _route(environment=None):
@@ -108,7 +104,7 @@ def test_route_complete_environment(service, direct_power_ship_config):
     service.request(['sea_floor_depth'], 'constraint WaterDepth')
     service.setup()
 
-    environment = boat.evaluate_weather(LATS, LONS, TIMES)
+    environment = service.sample(boat.required_environment(), LATS, LONS, TIMES)
     route = _route(environment=environment)
     route.complete_environment(service)
     assert set(route.environment_per_step.names()) == DIRECT_POWER_VARIABLES | {'sea_floor_depth'}
@@ -148,20 +144,9 @@ def test_route_complete_environment_without_missing_variables():
     assert route.environment_per_step is environment
 
 
-def test_constant_fuel_boat_returns_no_environment(service, constant_fuel_ship_config):
-    """A model without own variables returns no environmental values, even if other modules requested some."""
-    boat = ConstantFuelBoat(constant_fuel_ship_config)
-    boat.set_environment(service)
-    service.request(['sea_floor_depth'], 'constraint WaterDepth')
-    service.setup()
-
-    ship_state, env = boat.get_ship_parameters(np.zeros(2) * u.deg, LATS, LONS, TIMES, np.full(2, 6.) * u.m / u.s)
-    assert list(env.names()) == []
-    assert ship_state['fuel_rate'].shape == (2,)
-
-
 def test_constant_fuel_boat_without_environment(constant_fuel_ship_config):
-    """Without environmental data service, a model without own variables returns no environmental values."""
+    """A model without own variables works without environmental data."""
     boat = ConstantFuelBoat(constant_fuel_ship_config)
-    _, env = boat.get_ship_parameters(np.zeros(2) * u.deg, LATS, LONS, TIMES, np.full(2, 6.) * u.m / u.s)
-    assert list(env.names()) == []
+    ship_state = boat.get_ship_parameters(np.zeros(2) * u.deg, LATS, LONS, TIMES, np.full(2, 6.) * u.m / u.s,
+                                          EnvironmentAlongRoute())
+    assert ship_state['fuel_rate'].shape == (2,)
