@@ -82,8 +82,9 @@ def convert_npdt64_to_datetime(time):
 
 def convert_pandatime_to_datetime(time):
     time_new = pd.to_datetime(time)
-    time_converted = time_new.dt.to_pydatetime().to_list()
-    return time_converted
+    if isinstance(time_new, pd.DatetimeIndex):
+        return time_new.to_pydatetime().tolist()
+    return time_new.dt.to_pydatetime().to_list()
 
 
 def check_dataset_spacetime_consistency(ds1, ds2, coord, ds1_name, ds2_name):

@@ -187,3 +187,16 @@ def test_find_coord_index_out_of_range(start_coord, end_coord, not_in_array):
 
     error_message = 'Coordinate not in array: '
     assert error_message in str(excinfo.value)
+
+
+def test_convert_pandatime_to_datetime_datetimeindex_and_series():
+    import datetime
+    import pandas as pd
+
+    timestamps = pd.date_range('2024-01-01', periods=2, freq='h')
+    from_array = unit.convert_pandatime_to_datetime(timestamps.values)
+    from_series = unit.convert_pandatime_to_datetime(pd.Series(timestamps))
+
+    expected = [datetime.datetime(2024, 1, 1, 0, 0), datetime.datetime(2024, 1, 1, 1, 0)]
+    assert from_array == expected
+    assert from_series == expected
