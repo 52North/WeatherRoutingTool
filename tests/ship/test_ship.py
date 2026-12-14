@@ -10,6 +10,7 @@ from astropy import units as u
 
 import pytest
 from WeatherRoutingTool.config import BUILTIN_SHIPS
+from WeatherRoutingTool.ship.ship import ConstantFuelBoat
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.ship_factory import ShipFactory
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTErrorCodes
@@ -271,6 +272,120 @@ class TestShipModelInfrastructure:
         assert isinstance(ship_params, ShipParams)
         assert len(ship_params.get_power()) == len(courses)
         assert len(ship_params.get_fuel_rate()) == len(courses)
+
+
+class TestShipModelPerformance:
+    """
+    Generic tests of the physical behaviour of every available ship model: dependence of power and fuel rate on the
+    boat speed and on the directions of wind and waves. Figures are saved if pytest is run with ``--plots``.
+    """
+
+    # courses at which the angular dependence is evaluated [deg]; wind and waves come from north (0 deg), i.e. a course
+    # of 0 deg corresponds to head wind/waves and a course of 180 deg to following wind/waves
+    COURSES = np.arange(0., 361., 15.)
+
+    @staticmethod
+    def skip_constant_fuel_boat(boat, plt):
+        """
+        Skip the test for ship models that return a constant fuel rate and no power. Setting ``plt.saveas`` to ``None``
+        prevents pytest-plt from saving a figure for the skipped test.
+        """
+        if isinstance(boat, ConstantFuelBoat):
+            plt.saveas = None
+            pytest.skip("constant fuel model: no dependence of power and fuel rate on speed or weather expected")
+
+    @staticmethod
+    def to_plot_units(ship_params):
+        """
+        Convert power and fuel rate to the units used in the figures.
+
+        :return: power [kW], fuel rate [kg/h]
+        :rtype: tuple[numpy.ndarray, numpy.ndarray]
+        """
+        power = ship_params.get_power().to(u.kiloWatt).value
+        fuel_rate = ship_params.get_fuel_rate().to(u.kg / u.hour).value
+        return power, fuel_rate
+
+    def plot_angular_dependence(self, plt, boat_factory, ship_config_dict, boat_type, weather_key, weather_values,
+                                label, weather_unit, weather_fixed):
+        """
+        Monitoring plot of power and fuel rate over the ship course for several strengths of wind or waves coming
+        from north. Both quantities are drawn as polar plots with north at the top and courses counted clockwise.
+
+        :param weather_key: keyword of ``write_synthetic_weather`` that is varied, e.g. ``wind_speed``
+        :type weather_key: str
+        :param weather_values: values of ``weather_key`` for which a curve is drawn
+        :type weather_values: list[float]
+        :param label: name of the varied quantity used in the legend
+        :type label: str
+        :param weather_unit: unit of the varied quantity used in the legend
+        :type weather_unit: str
+        :param weather_fixed: further keywords of ``write_synthetic_weather`` that are the same for all curves
+        :type weather_fixed: dict
+        """
+        speed = ship_config_dict["BOAT_SMCR_SPEED"]
+        boats = [boat_factory(**{weather_key: value}, **weather_fixed) for value in weather_values]
+        self.skip_constant_fuel_boat(boats[0], plt)
+
+        fig = plt.figure(figsize=(11, 5))
+        ax_power = fig.add_subplot(1, 2, 1, projection="polar")
+        ax_fuel = fig.add_subplot(1, 2, 2, projection="polar")
+
+        for value, boat in zip(weather_values, boats):
+            power, fuel_rate = self.to_plot_units(power_sweep(boat, courses=self.COURSES, speeds=speed))
+            ax_power.plot(np.radians(self.COURSES), power, marker=".", label=f"{label} = {value} {weather_unit}")
+            ax_fuel.plot(np.radians(self.COURSES), fuel_rate, marker=".", label=f"{label} = {value} {weather_unit}")
+
+        for ax, title in ((ax_power, "power [kW]"), (ax_fuel, "fuel rate [kg/h]")):
+            ax.set_theta_zero_location("N")
+            ax.set_theta_direction(-1)
+            ax.set_title(title)
+        ax_fuel.legend(loc="upper left", bbox_to_anchor=(1.05, 1.0))
+        fig.suptitle(f"{boat_type}: {label} from north, boat speed {speed} m/s, course clockwise from north")
+        fig.tight_layout()
+
+    def test_power_and_fuel_rate_increase_with_speed(self, boat_factory, plt, ship_config_dict, boat_type):
+        """
+        Test that power and fuel rate increase strictly monotonically with the boat speed in calm weather.
+        Additionally, a figure of power and fuel rate over the boat speed is generated.
+        """
+        boat = boat_factory()
+        self.skip_constant_fuel_boat(boat, plt)
+
+        speeds = ship_config_dict["BOAT_SMCR_SPEED"] * np.linspace(0.5, 1.5, 11)
+        power, fuel_rate = self.to_plot_units(power_sweep(boat, courses=0., speeds=speeds))
+
+        fig, (ax_power, ax_fuel) = plt.subplots(1, 2, figsize=(11, 4.5))
+        ax_power.plot(speeds, power, marker="o")
+        ax_power.set_xlabel("boat speed [m/s]")
+        ax_power.set_ylabel("power [kW]")
+        ax_fuel.plot(speeds, fuel_rate, marker="o")
+        ax_fuel.set_xlabel("boat speed [m/s]")
+        ax_fuel.set_ylabel("fuel rate [kg/h]")
+        fig.suptitle(f"{boat_type}: speed dependence in calm weather")
+        fig.tight_layout()
+        plt.saveas = f"test_power_and_fuel_rate_increase_with_speed_{boat_type}.png"
+
+        assert np.all(np.diff(power) > 0)
+        assert np.all(np.diff(fuel_rate) > 0)
+
+    def test_angular_dependence_on_wind_direction(self, boat_factory, plt, ship_config_dict, boat_type):
+        """
+        Test whether the dependence of power and fuel rate on the wind direction is sensible via monitoring plot.
+        """
+        self.plot_angular_dependence(plt, boat_factory, ship_config_dict, boat_type,
+                                     weather_key="wind_speed", weather_values=[5., 10., 20.], label="wind speed",
+                                     weather_unit="m/s", weather_fixed={"wind_dir": 0.})
+        plt.saveas = f"test_angular_dependence_on_wind_direction_{boat_type}.png"
+
+    def test_angular_dependence_on_wave_direction(self, boat_factory, plt, ship_config_dict, boat_type):
+        """
+        Test whether the dependence of power and fuel rate on the wave direction is sensible via monitoring plot.
+        """
+        self.plot_angular_dependence(plt, boat_factory, ship_config_dict, boat_type,
+                                     weather_key="wave_height", weather_values=[1., 2., 4.], label="wave height",
+                                     weather_unit="m", weather_fixed={"wave_dir": 0., "wave_period": 8.})
+        plt.saveas = f"test_angular_dependence_on_wave_direction_{boat_type}.png"
 
 
 class TestShip:
