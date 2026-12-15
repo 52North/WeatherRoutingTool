@@ -171,7 +171,6 @@ def test_weather_start_time_compatibility(config_dir):
     config_data, config_path = load_example_config(config_dir)
     config_data["DEPARTURE_TIME"] = "2022-04-01T11:11Z"
     config = Config.assign_config(init_mode="from_dict", config_dict=config_data)
-    assert config._DATA_MODE_WEATHER == 'from_file'
 
     env, _, _, _ = setup_routing(config, ShipConfig.assign_config(path=config_path))
     with pytest.raises(WRTEnvironmentalDataError, match="does not cover the area and time range of the routing"):

@@ -24,11 +24,13 @@
     "on_map"],
 
   "//": "data",
-  "DATA_MODE": "from_file",
 
   "COURSES_FILE": "tests",
-  "DEPTH_DATA": "tests/data/tests_depth_data.nc",
-  "WEATHER_DATA": "tests/data/tests_weather_data.nc",
+  "ENVIRONMENTAL_DATA": {
+    "provider": "file",
+    "weather": "tests/data/tests_weather_data.nc",
+    "depth": "tests/data/tests_depth_data.nc"
+  },
   "ROUTE_PATH": "tests",
 
   "TIME_FORECAST": 90,

@@ -108,8 +108,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     config = Config.assign_config(Path(args.file))
 
-    windfile = config.WEATHER_DATA
-    depthfile = config.DEPTH_DATA
     input_route = args.input_route
     output_route = args.output_route
     coursesfile = config.COURSES_FILE

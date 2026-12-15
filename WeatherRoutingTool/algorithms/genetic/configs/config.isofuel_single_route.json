@@ -20,11 +20,8 @@
     "on_map"],
 
   "//": "data",
-  "DATA_MODE": "from_file",
 
   "COURSES_FILE": "./path/doesnt/exist/data/courses_route.nc",
-  "DEPTH_DATA": "./path/doesnt/exist/data/depth_data.nc",
-  "WEATHER_DATA": "./path/doesnt/exist/data/weather_data.nc",
   "ROUTE_PATH": "./path/doesnt/exist/workdir-isofuel-mini/",
 
   "TIME_FORECAST": 90,

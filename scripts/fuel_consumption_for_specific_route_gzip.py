@@ -170,8 +170,6 @@ if __name__ == "__main__":
 
     scenario_name = args.name
 
-    windfile = config.WEATHER_DATA
-    depthfile = config.DEPTH_DATA
     if str(args.write_geojson).lower() == 'true':
         routepath = config.ROUTE_PATH
     else:

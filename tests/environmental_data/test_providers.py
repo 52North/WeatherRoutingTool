@@ -13,7 +13,8 @@ import WeatherRoutingTool.environmental_data.providers as providers_module
 import WeatherRoutingTool.utils.plugins as plugins_module
 from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
 from WeatherRoutingTool.environmental_data.files import open_environmental_file
-from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider, VariableRequest
+from WeatherRoutingTool.environmental_data.interface import (Coverage, EnvironmentalDataConfig,
+                                                             EnvironmentalDataProvider, VariableRequest)
 from WeatherRoutingTool.environmental_data.mapping import mapping_path_for_file
 from WeatherRoutingTool.environmental_data.normaliser import validate
 from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
@@ -199,31 +200,62 @@ def test_download_provider_with_selected_weather_sources(tmp_path, monkeypatch):
 
 class _Config:
     """Minimal configuration for provider_from_config."""
-    WEATHER_DATA = Path('weather.nc')
-    DEPTH_DATA = Path('depth.nc')
+    ENVIRONMENTAL_DATA = EnvironmentalDataConfig(provider='download', weather='weather.nc', depth='depth.nc')
+    ALGORITHM_TYPE = 'isofuel'
     DEFAULT_MAP = (50, 0, 51, 1)
     DEPARTURE_TIME = datetime(2025, 1, 1, 10)
     TIME_FORECAST = 24
     DELTA_TIME_FORECAST = 3
-    _DATA_MODE_WEATHER = 'from_file'
-    _DATA_MODE_DEPTH = 'automatic'
 
 
-def test_provider_from_config():
-    """
-    Test that the download provider is created for the used data and that no provider is created without data.
-    """
+def test_provider_from_config_download():
+    """Test that the download provider gets the files, the area and the time range of the run."""
     provider = provider_from_config(_Config())
     assert isinstance(provider, DownloadProvider)
     assert (provider.weather_path, provider.depth_path) == (Path('weather.nc'), Path('depth.nc'))
     assert (provider.time_start, provider.time_end) == (datetime(2025, 1, 1, 9), datetime(2025, 1, 2, 12))
     assert provider.map_size.get_var_tuple() == (50, 51, 0, 1)
 
+
+def test_provider_from_config_file_and_synthetic():
+    """Test that the file provider reads the configured files and the synthetic provider gets its options."""
     config = _Config()
-    config._DATA_MODE_WEATHER = 'skip'
-    assert provider_from_config(config).weather_path is None
-    config._DATA_MODE_DEPTH = 'skip'
+    config.ENVIRONMENTAL_DATA = EnvironmentalDataConfig(provider='file', weather=WEATHER_FILE)
+    provider = provider_from_config(config)
+    assert isinstance(provider, FileProvider)
+    assert 'sea_floor_depth' not in provider.available_variables()
+
+    config.ENVIRONMENTAL_DATA = EnvironmentalDataConfig(provider='synthetic',
+                                                        options={'sea_floor_depth': 40, 'coord_res': 0.5})
+    provider = provider_from_config(config)
+    assert isinstance(provider, SyntheticProvider)
+    assert (provider.sea_floor_depth, provider.coord_res, provider.time_res) == (40, 0.5, timedelta(hours=3))
+
+
+def test_provider_from_config_without_environmental_data():
+    """Test that no provider is created without configuration or for algorithms that do not use the data."""
+    config = _Config()
+    config.ALGORITHM_TYPE = 'dijkstra'
     assert provider_from_config(config) is None
+    config = _Config()
+    config.ENVIRONMENTAL_DATA = None
+    assert provider_from_config(config) is None
+
+
+@pytest.mark.parametrize('settings, message', [
+    (EnvironmentalDataConfig(provider='unknown_provider'), 'unknown_provider'),
+    (EnvironmentalDataConfig(provider='synthetic', options={'unknown_option': 1}), 'Invalid options'),
+])
+def test_provider_from_config_errors(settings, message):
+    config = _Config()
+    config.ENVIRONMENTAL_DATA = settings
+    with pytest.raises(WRTConfigError, match=message):
+        provider_from_config(config)
+
+
+def test_environmental_data_config_rejects_unknown_keys():
+    with pytest.raises(ValueError, match='extra'):
+        EnvironmentalDataConfig(provider='file', wether='weather.nc')
 
 
 def test_provider_from_config_time_resolution_too_small():

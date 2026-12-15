@@ -16,11 +16,13 @@
   "ARRIVAL_TIME": "2025-12-07T21:00Z",
 
   "COURSES_FILE": "tests",
-  "DEPTH_DATA": "tests/data/tests_depth_data.nc",
-  "WEATHER_DATA": "tests/data/tests_weather_data.nc",
+  "ENVIRONMENTAL_DATA": {
+    "provider": "file",
+    "weather": "tests/data/tests_weather_data.nc",
+    "depth": "tests/data/tests_depth_data.nc"
+  },
   "ROUTE_PATH": "tests",
 
-  "DATA_MODE": "from_file",
 
   "ROUTER_HDGS_SEGMENTS": 4,
   "ROUTER_HDGS_INCREMENTS_DEG": 1,

@@ -13,8 +13,11 @@
   "DELTA_FUEL": 3000,
 
   "COURSES_FILE": "/home/<user>/WeatherRoutingTool/<...>",
-  "DEPTH_DATA": "/home/<user>/WeatherRoutingTool/data/depth_data.nc",
-  "WEATHER_DATA": "/home/<user>/WeatherRoutingTool/data/weather_data.nc",
+  "ENVIRONMENTAL_DATA": {
+    "provider": "download",
+    "weather": "/home/<user>/WeatherRoutingTool/data/weather_data.nc",
+    "depth": "/home/<user>/WeatherRoutingTool/data/depth_data.nc"
+  },
   "ROUTE_PATH": "/home/<user>/WeatherRoutingTool/<...>",
 
   "ROUTER_HDGS_SEGMENTS": 30,

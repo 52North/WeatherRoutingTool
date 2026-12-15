@@ -29,8 +29,11 @@
   "BOAT_DRAUGHT_AFT": 10,
   "BOAT_DRAUGHT_FORE": 10,
 
-  "WEATHER_DATA": "tests/data/tests_weather_data.nc",
-  "DEPTH_DATA": "tests/data/tests_depth_data.nc",
+  "ENVIRONMENTAL_DATA": {
+    "provider": "file",
+    "weather": "tests/data/tests_weather_data.nc",
+    "depth": "tests/data/tests_depth_data.nc"
+  },
   "COURSES_FILE": "tests",
   "TIME_FORECAST": 90,
   "DELTA_TIME_FORECAST": 3,

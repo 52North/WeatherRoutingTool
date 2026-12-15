@@ -42,35 +42,33 @@ The following lists contain information on each variable which can be set. The c
 
 **Required variables**:
 
-+-----------------+------------------------------------------------------------------------------------+
-| Name            | Description                                                                        |
-+=================+====================================================================================+
-| DEFAULT_MAP     | bbox in which route optimization is performed (lat_min, lon_min, lat_max, lon_max) |
-+-----------------+------------------------------------------------------------------------------------+
-| DEFAULT_ROUTE   | start and end point of the route (lat_start, lon_start, lat_end, lon_end)          |
-+-----------------+------------------------------------------------------------------------------------+
-| DEPARTURE_TIME  | start time of travelling, format: 'yyyy-mm-ddThh:mmZ'                              |
-+-----------------+------------------------------------------------------------------------------------+
-| DEPTH_DATA      | path to depth data e.g. /user/path-to-data/depth.nc                                |
-+-----------------+------------------------------------------------------------------------------------+
-| ROUTE_PATH      | path to json file to which the route will be written                               |
-+-----------------+------------------------------------------------------------------------------------+
-| WEATHER_DATA    | path to weather data e.g. /user/path-to-data/weather.nc                            |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_BREADTH    | ship breadth (m)                                                                   |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_FUEL_RATE  | fuel rate at service propulsion point (g/kWh)                                      |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_HBR        | height of top superstructure (bridge etc.) (m)                                     |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_LENGTH     | overall length (m)                                                                 |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_SMCR_POWER | Specific Maximum Continuous Rating power (kWh)                                     |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_SMCR_SPEED | average speed at SMCR power (m/s)                                                  |
-+-----------------+------------------------------------------------------------------------------------+
-| BOAT_SPEED      | boat speed (m/s)                                                                   |
-+-----------------+------------------------------------------------------------------------------------+
++--------------------+------------------------------------------------------------------------------------+
+| Name               | Description                                                                        |
++====================+====================================================================================+
+| DEFAULT_MAP        | bbox in which route optimization is performed (lat_min, lon_min, lat_max, lon_max) |
++--------------------+------------------------------------------------------------------------------------+
+| DEFAULT_ROUTE      | start and end point of the route (lat_start, lon_start, lat_end, lon_end)          |
++--------------------+------------------------------------------------------------------------------------+
+| DEPARTURE_TIME     | start time of travelling, format: 'yyyy-mm-ddThh:mmZ'                              |
++--------------------+------------------------------------------------------------------------------------+
+| ROUTE_PATH         | path to json file to which the route will be written                               |
++--------------------+------------------------------------------------------------------------------------+
+| ENVIRONMENTAL_DATA | source of the weather and depth data, see :ref:`environmental-data-config`         |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_BREADTH       | ship breadth (m)                                                                   |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_FUEL_RATE     | fuel rate at service propulsion point (g/kWh)                                      |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_HBR           | height of top superstructure (bridge etc.) (m)                                     |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_LENGTH        | overall length (m)                                                                 |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_SMCR_POWER    | Specific Maximum Continuous Rating power (kWh)                                     |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_SMCR_SPEED    | average speed at SMCR power (m/s)                                                  |
++--------------------+------------------------------------------------------------------------------------+
+| BOAT_SPEED         | boat speed (m/s)                                                                   |
++--------------------+------------------------------------------------------------------------------------+
 
 **Required variables in specific cases**:
 
@@ -232,7 +230,7 @@ Credentials for the Copernicus Marine Environment Monitoring Service (CMEMS) to 
 - ``CMEMS_USERNAME``
 - ``CMEMS_PASSWORD``
 
-If not provided ``DATA_MODE='automatic'`` cannot be used.
+If not provided, the ``download`` provider cannot download oceanic data.
 
 Configuration parameters for the database which stores OpenSeaMap data (optional):
 
@@ -322,8 +320,38 @@ the WRT downloads are written together with their mapping. For files without a m
 files (the source names above in one weather file and ``z`` in the depth file) is assumed; this fallback is deprecated.
 
 Thereby, the depth data and the weather data need to be wrapped in separate `netCDF <https://www.unidata.ucar.edu/software/netcdf>`_ files.
-If no input data is provided but the config parameters ``DEPTH_DATA`` and ``WEATHER_DATA`` are set to valid paths,
-the data is downloaded automatically from
+
+.. _environmental-data-config:
+
+The source of the data is configured with ``ENVIRONMENTAL_DATA``:
+
+.. code-block:: json
+
+    "ENVIRONMENTAL_DATA": {
+        "provider": "file",
+        "weather": "/user/path-to-data/weather.nc",
+        "depth": "/user/path-to-data/depth.nc",
+        "options": {}
+    }
+
+=========== =====================================================================================================
+Key         Description
+=========== =====================================================================================================
+provider    ``file`` (read existing files), ``download`` (read the files and download those that do not exist)
+            or ``synthetic`` (generated weather data and an optional constant water depth); further providers can
+            be registered as plugins (entry point group ``WeatherRoutingTool.environmental_data_providers``)
+weather     path to the weather file (optional)
+depth       path to the depth file (optional)
+options     further keyword arguments of the provider, e.g. ``weather_providers`` (``download``) or
+            ``var_dict``, ``coord_res`` and ``sea_floor_depth`` (``synthetic``)
+=========== =====================================================================================================
+
+Unknown keys are rejected. The map, the time range and the time resolution are taken from ``DEFAULT_MAP``,
+``DEPARTURE_TIME``, ``TIME_FORECAST`` and ``DELTA_TIME_FORECAST``. ``ENVIRONMENTAL_DATA`` is not needed for the algorithms
+``dijkstra`` and ``gcr_slider``. At the setup of the routing, the WRT checks that the data covers the map and the time
+range of the run.
+
+With the ``download`` provider, the files that do not exist are downloaded from
 
 - depth data: `NOAA <https://www.ngdc.noaa.gov/thredds/catalog/global/ETOPO2022/30s/30s_bed_elev_netcdf/catalog.html?dataset=globalDatasetScan/ETOPO2022/30s/30s_bed_elev_netcdf/ETOPO_2022_v1_30s_N90W180_bed.nc>`_
 - atmospheric weather data: `Global Forecast System <https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php>`_
@@ -331,7 +359,7 @@ the data is downloaded automatically from
 
 In principle, the WRT can also be used without providing depth data but to it is highly recommended to provide depth information
 to obtain realistic routes. If no depth data is provided, the ``water_depth`` option of ``CONSTRAINTS_LIST``
-can not be used.
+can not be used. If no weather data is provided, the ``in_time`` option is ignored.
 
 
 .. figure:: /_static/sequence_diagram_installation_workflow.png

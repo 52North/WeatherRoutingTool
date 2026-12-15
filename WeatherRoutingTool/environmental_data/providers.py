@@ -9,6 +9,9 @@ Built-in providers of environmental data and their registry.
 
 Further providers can be installed as plugins: entry points of the group ``PROVIDER_ENTRY_POINT_GROUP``
 (``WeatherRoutingTool.utils.plugins``) that refer to subclasses of ``EnvironmentalDataProvider``.
+
+The provider of a routing run is configured with the config key ``ENVIRONMENTAL_DATA`` (``EnvironmentalDataConfig``)
+and created by ``provider_from_config``.
 """
 import logging
 from datetime import datetime, timedelta
@@ -23,7 +26,7 @@ from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
 from WeatherRoutingTool.environmental_data.combinator import WeatherCombinator
 from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
 from WeatherRoutingTool.environmental_data.files import open_environmental_file, write_environmental_file
-from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider
+from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataConfig, EnvironmentalDataProvider
 from WeatherRoutingTool.environmental_data.mapping import builtin_mapping, mapping_path_for_file, write_mapping
 from WeatherRoutingTool.environmental_data.normaliser import normalise
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
@@ -74,6 +77,10 @@ class FileProvider(EnvironmentalDataProvider):
     :raises WRTEnvironmentalDataError: if no file is given or a file does not exist
     """
     name = 'file'
+
+    @classmethod
+    def from_config(cls, settings, map_size, time_start, time_end, time_res):
+        return cls(settings.weather, settings.depth, **settings.options)
 
     def __init__(self, weather_path=None, depth_path=None):
         paths = [Path(path) for path in (weather_path, depth_path) if path is not None]
@@ -133,6 +140,10 @@ class DownloadProvider(EnvironmentalDataProvider):
     :type weather_providers: dict or None
     """
     name = 'download'
+
+    @classmethod
+    def from_config(cls, settings, map_size, time_start, time_end, time_res):
+        return cls(settings.weather, settings.depth, map_size, time_start, time_end, **settings.options)
 
     def __init__(self, weather_path=None, depth_path=None, map_size: Map = None, time_start: datetime = None,
                  time_end: datetime = None, weather_providers: Optional[dict] = None):
@@ -247,6 +258,11 @@ class SyntheticProvider(EnvironmentalDataProvider):
     """
     name = 'synthetic'
 
+    @classmethod
+    def from_config(cls, settings, map_size, time_start, time_end, time_res):
+        return cls(map_size, time_start, time_end, time_res=time_res, weather_path=settings.weather,
+                   depth_path=settings.depth, **settings.options)
+
     def __init__(self, map_size: Map, time_start: datetime, time_end: datetime, time_res: float = 3,
                  coord_res: float = 1 / 12, var_dict: Optional[dict] = None, gauss_dict: Optional[dict] = None,
                  sea_floor_depth: Optional[float] = None, weather_path=None, depth_path=None):
@@ -321,9 +337,25 @@ class SyntheticProvider(EnvironmentalDataProvider):
 BUILTIN_PROVIDERS = {cls.name: cls for cls in (FileProvider, DownloadProvider, SyntheticProvider)}
 
 
+def provider_class(name: str) -> type[EnvironmentalDataProvider]:
+    """
+    Return the class of a provider: a built-in provider or a plugin (entry point group ``PROVIDER_ENTRY_POINT_GROUP``).
+
+    :param name: name of the provider, e.g. ``'download'``
+    :type name: str
+    :return: provider class
+    :rtype: type[EnvironmentalDataProvider]
+    :raises WRTConfigError: if there is no provider with this name
+    """
+    if name in BUILTIN_PROVIDERS:
+        return BUILTIN_PROVIDERS[name]
+    return load_plugin(name, PROVIDER_ENTRY_POINT_GROUP, 'environmental data provider',
+                       base_class=EnvironmentalDataProvider)
+
+
 def get_provider(name: str, **kwargs) -> EnvironmentalDataProvider:
     """
-    Create a provider by name: a built-in provider or a plugin (entry point group ``PROVIDER_ENTRY_POINT_GROUP``).
+    Create a provider by name: a built-in provider or a plugin (see ``provider_class``).
 
     :param name: name of the provider, e.g. ``'download'``
     :type name: str
@@ -332,39 +364,41 @@ def get_provider(name: str, **kwargs) -> EnvironmentalDataProvider:
     :rtype: EnvironmentalDataProvider
     :raises WRTConfigError: if there is no provider with this name
     """
-    if name in BUILTIN_PROVIDERS:
-        return BUILTIN_PROVIDERS[name](**kwargs)
-    provider_class = load_plugin(name, PROVIDER_ENTRY_POINT_GROUP, 'environmental data provider',
-                                 base_class=EnvironmentalDataProvider)
-    return provider_class(**kwargs)
+    return provider_class(name)(**kwargs)
 
 
 # FIXME: check if this should be kept
 #: minimum time resolution of the weather data in hours
 MIN_TIME_RESOLUTION = 3
 
+#: algorithms that do not use environmental data
+ALGORITHMS_WITHOUT_ENVIRONMENTAL_DATA = ('dijkstra', 'gcr_slider')
+
 
 def provider_from_config(config) -> Optional[EnvironmentalDataProvider]:
     """
-    Create the provider of a routing run from the configuration.
+    Create the provider of a routing run from the configuration (``ENVIRONMENTAL_DATA``).
 
-    For now this is always the ``download`` provider: the files ``WEATHER_DATA`` and ``DEPTH_DATA`` are read if they
-    exist and downloaded otherwise. Weather data is downloaded for ``DEFAULT_MAP`` and the time range from
-    ``forecast_time_range`` (``DEPARTURE_TIME``, ``TIME_FORECAST``, ``DELTA_TIME_FORECAST``). Files of data that is
-    not used (data mode ``'skip'``) are ignored.
+    The provider is created with ``EnvironmentalDataProvider.from_config`` for ``DEFAULT_MAP`` and the time range from
+    ``forecast_time_range`` (``DEPARTURE_TIME``, ``TIME_FORECAST``, ``DELTA_TIME_FORECAST``).
 
     :param config: validated configuration
     :type config: WeatherRoutingTool.config.Config
-    :return: provider, or None if neither weather nor depth data is used
+    :return: provider, or None if no environmental data is configured or the algorithm does not use it (Dijkstra,
+        GCR slider)
     :rtype: EnvironmentalDataProvider or None
-    :raises WRTConfigError: if the time resolution is below ``MIN_TIME_RESOLUTION``
+    :raises WRTConfigError: if the provider is unknown, its options do not fit, or the time resolution is below
+        ``MIN_TIME_RESOLUTION``
     """
-    weather_path = config.WEATHER_DATA if config._DATA_MODE_WEATHER != 'skip' else None
-    depth_path = config.DEPTH_DATA if config._DATA_MODE_DEPTH != 'skip' else None
-    if weather_path is None and depth_path is None:
+    settings: Optional[EnvironmentalDataConfig] = config.ENVIRONMENTAL_DATA
+    if settings is None or config.ALGORITHM_TYPE in ALGORITHMS_WITHOUT_ENVIRONMENTAL_DATA:
         return None
     if config.DELTA_TIME_FORECAST < MIN_TIME_RESOLUTION:
         raise WRTConfigError(f"Time resolution of the weather data below {MIN_TIME_RESOLUTION} h not possible")
     time_start, time_end = forecast_time_range(config.DEPARTURE_TIME, config.TIME_FORECAST,
                                                config.DELTA_TIME_FORECAST)
-    return DownloadProvider(weather_path, depth_path, Map(*config.DEFAULT_MAP), time_start, time_end)
+    cls = provider_class(settings.provider)
+    try:
+        return cls.from_config(settings, Map(*config.DEFAULT_MAP), time_start, time_end, config.DELTA_TIME_FORECAST)
+    except TypeError as err:
+        raise WRTConfigError(f"Invalid options for the environmental data provider '{settings.provider}': {err}")

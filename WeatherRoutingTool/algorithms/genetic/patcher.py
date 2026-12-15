@@ -181,8 +181,7 @@ class IsofuelPatcher(PatcherBase):
                 "DEFAULT_MAP",
 
                 "COURSES_FILE",
-                "DEPTH_DATA",
-                "WEATHER_DATA",
+                "ENVIRONMENTAL_DATA",
                 "ROUTE_PATH",
                 "BOAT_UNDER_KEEL_CLEARANCE",
                 "BOAT_DRAUGHT_AFT",

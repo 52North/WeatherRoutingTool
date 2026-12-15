@@ -9,11 +9,13 @@ and coverage are reported per variable, so that several providers can be combine
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, Optional
+from pathlib import Path
+from typing import Any, Iterable, Optional
 
 import numpy as np
 import pandas as pd
 import xarray as xr
+from pydantic import BaseModel, ConfigDict, Field
 
 from WeatherRoutingTool.environmental_data.catalogue import get_variable
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
@@ -108,6 +110,29 @@ def _earliest(a, b):
     return b if a is None else a if b is None else min(a, b)
 
 
+class EnvironmentalDataConfig(BaseModel):
+    """
+    Configuration of the environmental data of a routing run (config key ``ENVIRONMENTAL_DATA``).
+
+    :param provider: name of the provider: ``file``, ``download``, ``synthetic`` or the name of a provider plugin
+    :type provider: str
+    :param weather: path of the weather file (``file``: must exist; ``download``: target of the download, reused if
+        it exists; ``synthetic``: optional, the generated data is written there)
+    :type weather: pathlib.Path or None
+    :param depth: path of the depth file, as ``weather``
+    :type depth: pathlib.Path or None
+    :param options: further arguments of the provider, e.g. ``var_dict`` of the synthetic provider or the settings
+        of a provider plugin
+    :type options: dict
+    """
+    model_config = ConfigDict(extra='forbid')
+
+    provider: str
+    weather: Optional[Path] = None
+    depth: Optional[Path] = None
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
 class EnvironmentalDataProvider(ABC):
     """
     Base class of the providers of environmental data.
@@ -118,6 +143,30 @@ class EnvironmentalDataProvider(ABC):
 
     #: name under which the provider is registered
     name: str = ''
+
+    @classmethod
+    def from_config(cls, settings: EnvironmentalDataConfig, map_size, time_start: datetime, time_end: datetime,
+                    time_res: float) -> 'EnvironmentalDataProvider':
+        """
+        Create the provider from the configuration of a routing run.
+
+        The default passes ``settings.options`` as keyword arguments to the constructor; providers that use the file
+        paths or the area and time range of the run override this.
+
+        :param settings: configuration of the environmental data
+        :type settings: EnvironmentalDataConfig
+        :param map_size: area of the routing
+        :type map_size: WeatherRoutingTool.utils.maps.Map
+        :param time_start: first time the weather data has to cover
+        :type time_start: datetime.datetime
+        :param time_end: last time the weather data has to cover
+        :type time_end: datetime.datetime
+        :param time_res: time resolution of the weather data in hours
+        :type time_res: float
+        :return: provider
+        :rtype: EnvironmentalDataProvider
+        """
+        return cls(**settings.options)
 
     @abstractmethod
     def available_variables(self) -> set[str]:

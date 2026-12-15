@@ -125,7 +125,7 @@ if __name__ == "__main__":
 
     config = Config.assign_config(path=args.file)
 
-    windfile = config.WEATHER_DATA
+    windfile = config.ENVIRONMENTAL_DATA.weather
     figurepath = get_figure_path()
     time_resolution = config.DELTA_TIME_FORECAST
     time_forecast = config.TIME_FORECAST

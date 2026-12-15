@@ -11,11 +11,13 @@
   "DELTA_FUEL": 3000,
 
   "COURSES_FILE": "/home/<user>/MariGeoRoute/WeatherRoutingTool/wrt_work_dir/data/courses_route_temp.nc",
-  "DEPTH_DATA": "/home/<user>/MariGeoRoute/WeatherRoutingTool/wrt_work_dir/data/depth_data_temp.nc",
-  "WEATHER_DATA": "/home/<user>/MariGeoRoute/WeatherRoutingTool/wrt_work_dir/data/weather_data_temp.nc",
+  "ENVIRONMENTAL_DATA": {
+    "provider": "download",
+    "weather": "/home/<user>/MariGeoRoute/WeatherRoutingTool/wrt_work_dir/data/weather_data_temp.nc",
+    "depth": "/home/<user>/MariGeoRoute/WeatherRoutingTool/wrt_work_dir/data/depth_data_temp.nc"
+  },
   "ROUTE_PATH": "/home/<user>/MariGeoRoute/WeatherRoutingTool/wrt_work_dir",
 
-  "DATA_MODE": "from_file",
 
   "ROUTER_HDGS_SEGMENTS": 4,
   "ROUTER_HDGS_INCREMENTS_DEG": 1,

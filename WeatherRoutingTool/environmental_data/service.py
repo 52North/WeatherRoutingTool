@@ -115,6 +115,10 @@ class EnvironmentalDataService:
                                                 "of the environmental data")
         self._requests.extend(requests)
 
+    def available_variables(self) -> set[str]:
+        """Canonical names of the variables that the configured providers offer (empty without provider)."""
+        return set().union(*(provider.available_variables() for provider in self.providers))
+
     @property
     def requested_variables(self) -> list[str]:
         """Canonical names of all requested variables, in the order of the first request."""

@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import Annotated, List, Literal, Optional, Self, Union, Dict
 
 from geovectorslib import geod
-from pydantic import BaseModel, Field, field_validator, model_validator, PrivateAttr, ValidationError, ValidationInfo
+from pydantic import BaseModel, Field, field_validator, model_validator, ValidationError, ValidationInfo
 
+from WeatherRoutingTool.environmental_data.interface import EnvironmentalDataConfig
 from WeatherRoutingTool.utils.errors import WRTConfigError
 from WeatherRoutingTool.utils.plugins import SHIP_ENTRY_POINT_GROUP, plugin_entry_points
 
@@ -71,8 +72,6 @@ class Config(BaseModel):
         'water_depth', 'on_map', 'in_time', 'via_waypoints', 'status_error'
     ]]
 
-    _DATA_MODE_DEPTH: str = PrivateAttr('from_file')  # options: 'automatic', 'from_file', 'odc', 'skip'
-    _DATA_MODE_WEATHER: str = PrivateAttr('from_file')  # options: 'automatic', 'from_file', 'odc', 'skip'
     DEFAULT_ROUTE: Annotated[list[Union[int, float]], Field(min_length=4, max_length=4)]
     # start and end point of the route (lat_start, lon_start, lat_end, lon_end)
     DEFAULT_MAP: Annotated[list[Union[int, float]], Field(min_length=4, max_length=4)]
@@ -147,8 +146,8 @@ class Config(BaseModel):
     # Filepaths
     COURSES_FILE: Path = None  # needs to be declared after BOAT_TYPE
     # path to file that acts as intermediate storage for courses per routing step
-    DEPTH_DATA: Path = None  # path to depth data
-    WEATHER_DATA: Path = None  # path to weather data
+    # provider and files of the environmental data (metocean and depth); None for no environmental data
+    ENVIRONMENTAL_DATA: Optional[EnvironmentalDataConfig] = None
     ROUTE_PATH: Path  # path to the folder where the json file with the route will be written
     CONFIG_PATH: Path = None  # path to config file
 
@@ -430,27 +429,6 @@ class Config(BaseModel):
             raise ValueError("'BOAT_TYPE'='speedy_isobased' can only be used together with "
                              "'ALGORITHM_TYPE'='genetic_shortest_route' and 'ALGORITHM_TYPE'='speedy_isobased'.")
 
-        return self
-
-    @model_validator(mode='after')
-    def set_data_modes(self) -> Self:
-        """
-        Set whether the weather and depth data are read from file, downloaded or not used.
-
-        The Dijkstra and GCR Slider algorithms do not use environmental data ('skip'). Otherwise, existing files
-        (``WEATHER_DATA``, ``DEPTH_DATA``) are read ('from_file') and missing ones are downloaded ('automatic'). The
-        files are not opened here: whether the data covers the area and time range of the routing is checked when
-        the environmental data is set up (see ``routing_setup.routing_coverage``).
-
-        :return: Config object with the data modes set
-        :rtype: WeatherRoutingTool.config.Config
-        """
-        if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
-            self._DATA_MODE_WEATHER = 'skip'
-            self._DATA_MODE_DEPTH = 'skip'
-            return self
-        self._DATA_MODE_WEATHER = 'from_file' if self.WEATHER_DATA.exists() else 'automatic'
-        self._DATA_MODE_DEPTH = 'from_file' if self.DEPTH_DATA.exists() else 'automatic'
         return self
 
     @field_validator('BOAT_SPEED', mode='after')
