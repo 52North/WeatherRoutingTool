@@ -450,6 +450,8 @@ class Config(BaseModel):
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_WEATHER = 'skip'
             return self
+        if self.WEATHER_DATA is None:
+            raise ValueError("WEATHER_DATA must be provided when ALGORITHM_TYPE is not 'dijkstra' or 'gcr_slider'.")
         if self.WEATHER_DATA.exists():
             try:
                 ds = xr.open_dataset(self.WEATHER_DATA)
@@ -502,6 +504,8 @@ class Config(BaseModel):
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_DEPTH = 'skip'
             return self
+        if self.DEPTH_DATA is None:
+            raise ValueError("DEPTH_DATA must be provided when ALGORITHM_TYPE is not 'dijkstra' or 'gcr_slider'.")
         if self.DEPTH_DATA.exists():
             try:
                 ds = xr.open_dataset(self.DEPTH_DATA)
