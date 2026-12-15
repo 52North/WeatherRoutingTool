@@ -187,3 +187,23 @@ def test_find_coord_index_out_of_range(start_coord, end_coord, not_in_array):
 
     error_message = 'Coordinate not in array: '
     assert error_message in str(excinfo.value)
+
+
+DATETIME_STRINGS = ['2022-12-19T00:00:00', '2022-12-19T01:00:00', '2022-12-19T02:00:00']
+
+
+@pytest.mark.parametrize("time_input", [
+    pd.Series(pd.to_datetime(DATETIME_STRINGS)),  # pandas Series
+    pd.Series(DATETIME_STRINGS),  # Series of strings (csv path)
+    pd.DatetimeIndex(DATETIME_STRINGS),  # DatetimeIndex
+    np.array(DATETIME_STRINGS, dtype='datetime64[ns]'),  # NumPy datetime64 (gzip path)
+    DATETIME_STRINGS,  # list of strings
+], ids=["series", "series_of_strings", "datetimeindex", "numpy_datetime64", "list_of_strings"])
+def test_convert_pandatime_to_datetime(time_input):
+    expected = [datetime(2022, 12, 19, 0), datetime(2022, 12, 19, 1), datetime(2022, 12, 19, 2)]
+
+    result = unit.convert_pandatime_to_datetime(time_input)
+
+    assert isinstance(result, list)
+    assert all(type(t) is datetime for t in result)  # plain datetime, not pd.Timestamp
+    assert result == expected
