@@ -81,8 +81,8 @@ def convert_npdt64_to_datetime(time):
 
 
 def convert_pandatime_to_datetime(time):
-    time_new = pd.to_datetime(time)
-    time_converted = time_new.dt.to_pydatetime().to_list()
+    time_new = pd.DatetimeIndex(pd.to_datetime(time))
+    time_converted = time_new.to_pydatetime().tolist()
     return time_converted
 
 

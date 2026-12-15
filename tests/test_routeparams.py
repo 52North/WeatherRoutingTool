@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 
 from geovectorslib import geod
 import numpy as np
+import pandas as pd
+import pytest
 from astropy import units as u
 
 from WeatherRoutingTool.routeparams import RouteParams
@@ -159,3 +161,29 @@ def test_get_waypoint_coords_bsarray():
     assert np.all(dists_test == waypoint_dict['dist'].value)
     assert np.all(start_times_test == waypoint_dict['start_times'])
     assert np.all(travel_times_test == waypoint_dict['travel_times'].value)
+
+
+def test_from_gzip_file(tmp_path):
+    pytest.importorskip("pyarrow")  # parquet engine; skip if not installed
+
+    times = pd.DatetimeIndex(['2022-12-19T00:00:00', '2022-12-19T01:00:00',
+                              '2022-12-19T02:00:00', '2022-12-19T03:00:00'])
+    df = pd.DataFrame({
+        'Latitude': [40.0, 41.0, 42.0, 43.0],
+        'Longitude': [4.0, 5.0, 6.0, 7.0],
+        'SOG': [10.0, 10.5, 11.0, 11.5],
+        'ME_LOAD': [50.0, 55.0, 60.0, 65.0],
+        'ME_FUEL_OIL_CONSUMPTION_CALCULATED': [100.0, 110.0, 120.0, 130.0],
+        'FORE_DRAUGHT_LEVEL': [6.0] * 4,
+        'AFTER_DRAUGHT_LEVEL': [7.0] * 4,
+        'POSITION': ['a', 'b', 'c', 'd'],
+    }, index=times)
+    filename = str(tmp_path / 'route.parquet')  # str: from_gzip_file concatenates it into a log message
+    df.to_parquet(filename)
+
+    lat, lon, time, sog, fore_draught, aft_draught, power, fuel_rate = RouteParams.from_gzip_file(filename)
+
+    assert time == [datetime(2022, 12, 19, h) for h in range(4)]
+    assert all(type(t) is datetime for t in time)
+    assert np.allclose(lat, [40, 41, 42, 43])
+    assert np.allclose(lon, [4, 5, 6, 7])
