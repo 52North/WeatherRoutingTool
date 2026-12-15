@@ -747,13 +747,13 @@ class FakeWeather(WeatherCond):
         # interpret the configured map size limits inclusive
         n_lat_values = ceil(round(self.map_size.lat2 - self.map_size.lat1, 5) / self.coord_res) + 1
         lat_start = self.map_size.lat1
-        lat_end = self.map_size.lat1 + self.coord_res * (n_lat_values - 1)
+        lat_end = self.map_size.lat2
         lat = np.linspace(lat_start, lat_end, n_lat_values)
         print('lats: ', lat)
 
         n_lon_values = ceil(round(self.map_size.lon2 - self.map_size.lon1, 5) / self.coord_res) + 1
         lon_start = self.map_size.lon1
-        lon_end = self.map_size.lon1 + self.coord_res * (n_lon_values - 1)
+        lon_end = self.map_size.lon2
         lon = np.linspace(lon_start, lon_end, n_lon_values)
 
         n_time_values = self.time_steps + 1
