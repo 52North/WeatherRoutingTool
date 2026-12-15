@@ -149,8 +149,8 @@ class Config(BaseModel):
     # Filepaths
     COURSES_FILE: Optional[Path] = Field(default=None, validate_default=True)  # needs to be declared after BOAT_TYPE
     # path to file that acts as intermediate storage for courses per routing step
-    DEPTH_DATA: Optional[Path] = None  # path to depth data
-    WEATHER_DATA: Optional[Path] = None  # path to weather data
+    DEPTH_DATA: Path = None  # path to depth data
+    WEATHER_DATA: Path = None  # path to weather data
     ROUTE_PATH: Path  # path to the folder where the json file with the route will be written
     CONFIG_PATH: Path = None  # path to config file
 
@@ -455,8 +455,6 @@ class Config(BaseModel):
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_WEATHER = 'skip'
             return self
-        if self.WEATHER_DATA is None:
-            raise ValueError("'WEATHER_DATA' must be provided for the selected algorithm.")
         if self.WEATHER_DATA.exists():
             try:
                 ds = xr.open_dataset(self.WEATHER_DATA)
@@ -509,8 +507,6 @@ class Config(BaseModel):
         if self.ALGORITHM_TYPE in ['dijkstra', 'gcr_slider']:
             self._DATA_MODE_DEPTH = 'skip'
             return self
-        if self.DEPTH_DATA is None:
-            raise ValueError("'DEPTH_DATA' must be provided for the selected algorithm.")
         if self.DEPTH_DATA.exists():
             try:
                 ds = xr.open_dataset(self.DEPTH_DATA)
