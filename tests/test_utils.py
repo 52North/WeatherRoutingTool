@@ -142,6 +142,35 @@ def test_degree_to_pmpi_over_360():
     assert np.isclose(rad.value, np.pi / 2)
 
 
+@pytest.mark.parametrize("degrees,expected", [
+    (1080.0, 0.0),
+    (-1080.0, 0.0),
+    (1170.0, np.pi / 2),
+    (-1170.0, -np.pi / 2),
+    (540.0, np.pi),
+    (-540.0, -np.pi),
+])
+def test_degree_to_pmpi_scalar(degrees, expected):
+    result = unit.degree_to_pmpi(degrees * u.degree)
+    assert result.isscalar
+    assert result.unit == u.radian
+    assert np.isclose(result.value, expected)
+
+
+def test_degree_to_pmpi_preserves_array():
+    values = np.array([1170.0, -1170.0, 270.0, -270.0, 180.0, -180.0])
+    angles = values.copy() * u.degree
+    result = unit.degree_to_pmpi(angles)
+    expected = np.array([90.0, -90.0, -90.0, 90.0, 180.0, -180.0])
+    np.testing.assert_allclose(result.to_value(u.radian), np.deg2rad(expected))
+    np.testing.assert_array_equal(angles.to_value(u.degree), values)
+
+
+def test_degree_to_pmpi_angle_units():
+    result = unit.degree_to_pmpi(np.array([np.pi / 2, 3 * np.pi / 2]) * u.radian)
+    np.testing.assert_allclose(result.to_value(u.radian), [np.pi / 2, -np.pi / 2])
+
+
 @pytest.mark.parametrize("input,output", [
     ([-5, -5, -2, -1], [-6, -6, -1, 0]),  # all negative
     ([-5, -1, 5, 1], [-6, -2, 6, 2]),  # min negative, max positive
