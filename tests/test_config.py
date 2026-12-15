@@ -278,3 +278,15 @@ def test_travel_time_feasibility_failure(config_dir):
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
 
     assert_config_error(excinfo, "cannot be travelled within the configured time window")
+
+
+@pytest.mark.parametrize("field", ["WEATHER_DATA", "DEPTH_DATA"])
+def test_none_weather_or_depth_data_raises_config_error(config_dir, field):
+    """Omitting or passing None for WEATHER_DATA/DEPTH_DATA must raise WRTConfigError, not AttributeError."""
+    config_data, _ = load_example_config(config_dir)
+    config_data.pop(field, None)
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, f"{field} must be provided")
