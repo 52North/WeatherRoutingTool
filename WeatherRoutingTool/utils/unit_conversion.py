@@ -54,13 +54,11 @@ def round_time(dt=None, round_to=60):
 
 
 def degree_to_pmpi(degrees_unit):
-    degrees = degrees_unit.value
-    degrees[degrees >= 360] = degrees[degrees >= 360] - 360
-    degrees[degrees <= -360] = degrees[degrees <= -360] + 360
-    degrees[degrees > 180] = degrees[degrees > 180] - 360
-    degrees[degrees < -180] = degrees[degrees < -180] + 360
-    degrees = (degrees * u.degree).to('radian')
-    return degrees
+    """Convert angles to radians in [-pi, pi] without modifying the input."""
+    degrees = np.fmod(degrees_unit.to_value(u.degree), 360.0)
+    degrees = np.where(degrees > 180, degrees - 360, degrees)
+    degrees = np.where(degrees < -180, degrees + 360, degrees)
+    return (degrees * u.degree).to('radian')
 
 
 def convert_nptd64_to_h(time):
