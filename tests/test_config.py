@@ -278,3 +278,50 @@ def test_travel_time_feasibility_failure(config_dir):
         Config.assign_config(init_mode="from_dict", config_dict=config_data)
 
     assert_config_error(excinfo, "cannot be travelled within the configured time window")
+
+
+@pytest.mark.parametrize("mask_file", [None, "OMIT"])
+def test_missing_dijkstra_mask_file_raises_config_error(config_dir, mask_file):
+    config_data, _ = load_example_config(config_dir)
+    config_data["ALGORITHM_TYPE"] = "dijkstra"
+    if mask_file == "OMIT":
+        config_data.pop("DIJKSTRA_MASK_FILE", None)
+    else:
+        config_data["DIJKSTRA_MASK_FILE"] = mask_file
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'DIJKSTRA_MASK_FILE' must be provided")
+
+
+@pytest.mark.parametrize("courses_file", [None, "OMIT"])
+def test_missing_courses_file_for_cbt_raises_config_error(config_dir, courses_file):
+    config_data, _ = load_example_config(config_dir)
+    config_data["BOAT_TYPE"] = "CBT"
+    if courses_file == "OMIT":
+        config_data.pop("COURSES_FILE", None)
+    else:
+        config_data["COURSES_FILE"] = courses_file
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'COURSES_FILE' must be provided")
+
+
+@pytest.mark.parametrize("pop_path", [None, "OMIT"])
+def test_missing_genetic_population_path_for_from_geojson_raises_config_error(config_dir, pop_path):
+    config_data, _ = load_example_config(config_dir)
+    config_data["ALGORITHM_TYPE"] = "genetic"
+    config_data["GENETIC_POPULATION_TYPE"] = "from_geojson"
+    config_data["ARRIVAL_TIME"] = "2025-12-07T00:00Z"
+    if pop_path == "OMIT":
+        config_data.pop("GENETIC_POPULATION_PATH", None)
+    else:
+        config_data["GENETIC_POPULATION_PATH"] = pop_path
+
+    with pytest.raises(WRTConfigError) as excinfo:
+        Config.assign_config(init_mode="from_dict", config_dict=config_data)
+
+    assert_config_error(excinfo, "'GENETIC_POPULATION_PATH' must be provided")
