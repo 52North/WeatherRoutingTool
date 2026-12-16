@@ -1,7 +1,22 @@
 import numpy as np
 import pytest
 
-from WeatherRoutingTool.algorithms.genetic.mcdm import RMethod
+from WeatherRoutingTool.algorithms.genetic.mcdm import PymoosASF, RMethod
+
+
+def test_pymoos_asf_maps_filtered_solution_to_original_index():
+    solutions = np.array([
+        [1000.0, 10.0],  # filtered due to the time-objective penalty
+        [0.0, 100.0],
+        [1.0, 0.0],
+    ])
+    mcdm = PymoosASF({"arrival_time": 1.0, "fuel_consumption": 1.0})
+
+    best_index = mcdm.get_best_compromise(solutions)
+
+    assert best_index in (1, 2)
+    assert mcdm.filtered_indices[mcdm.best_filtered_index] == best_index
+    assert mcdm.get_filtered_solutions().shape[0] == 2
 
 
 @pytest.mark.parametrize("obj_fuel,obj_time", [(1, 1), (1, 2), (2, 1)])
