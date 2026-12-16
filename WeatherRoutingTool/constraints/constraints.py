@@ -566,9 +566,6 @@ class WaterDepth(NegativeContraint):
         """Depth data as dataset with the variable ``DEPTH_VARIABLE`` (for figures)."""
         return self.env.field(self.DEPTH_VARIABLE).to_dataset()
 
-    def set_draught(self, depth):
-        self.min_depth = depth
-
     def constraint_on_point(self, lat, lon, time):
         self.check_depth(lat, lon, time)
         # a missing depth (NaN: outside the depth grid or no value in the file) counts as too shallow
