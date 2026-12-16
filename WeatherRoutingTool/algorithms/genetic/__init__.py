@@ -249,7 +249,7 @@ class Genetic(RoutingAlg):
             self.plot_convergence(res)
             self.plot_coverage(pop_X=None, best_route=best_route)
             self.plot_speed_coverage(pop_X=None, best_route=best_route)
-            self.plot_objective_space(filtered_solutions, best_index)
+            self.plot_objective_space(filtered_solutions, mcdm.best_filtered_index)
 
         lats = best_route[:, 0]
         lons = best_route[:, 1]

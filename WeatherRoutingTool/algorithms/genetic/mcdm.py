@@ -247,6 +247,8 @@ class RMethod(MCDM):
 
 class PymoosASF(MCDM):
     filtered_solutions: np.ndarray
+    filtered_indices: np.ndarray
+    best_filtered_index: int
 
     def __init__(self, objectives: dict[str, int]):
         """
@@ -255,6 +257,8 @@ class PymoosASF(MCDM):
         super().__init__(objectives)
 
         self.filtered_solutions = None
+        self.filtered_indices = None
+        self.best_filtered_index = None
 
     def get_best_compromise(self, solutions) -> int:
         """
@@ -274,12 +278,17 @@ class PymoosASF(MCDM):
         debug = False
 
         if self.n_objs == 1:
-            return solutions.argmin()
+            self.filtered_solutions = solutions
+            self.filtered_indices = np.arange(len(solutions))
+            self.best_filtered_index = int(solutions.argmin())
+            return self.best_filtered_index
 
         if debug:
             print(f'Original solutions: {solutions}')
 
-        self.filtered_solutions = solutions[~np.isclose(solutions[:, 0], 1000.0)]
+        valid_solutions = ~np.isclose(solutions[:, 0], 1000.0)
+        self.filtered_indices = np.flatnonzero(valid_solutions)
+        self.filtered_solutions = solutions[valid_solutions].copy()
 
         if debug:
             print(f'Solutions after filtering: {self.filtered_solutions}')
@@ -296,9 +305,9 @@ class PymoosASF(MCDM):
         if debug:
             print(f'ASF Weights: {weights}')
             print(f'ASF Norm Solutions: {self.filtered_solutions}')
-        best_ind = decomp.do(self.filtered_solutions, 1. / weights).argmin()
+        self.best_filtered_index = int(decomp.do(self.filtered_solutions, 1. / weights).argmin())
 
-        return best_ind
+        return int(self.filtered_indices[self.best_filtered_index])
 
     def get_filtered_solutions(self) -> np.ndarray:
         return self.filtered_solutions
