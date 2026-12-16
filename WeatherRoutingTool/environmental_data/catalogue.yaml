@@ -8,6 +8,15 @@
 #   dims:     dimensions of the field
 #   circular: true for angles, which must not be interpolated linearly across 0°/360° (default: false)
 #   positive: for vertical quantities, the direction in which values increase (up or down)
+#   missing:  how missing values (NaN) are handled when the variable is sampled (default: nan)
+#             - nan:           NaN is a valid result (e.g. a point outside the data) and is passed on
+#             - nearest_valid: NaN marks cells without a value (e.g. land cells of ocean data). A point whose nearest
+#                              cell has no value gets the value of the nearest cell with a value within a few grid
+#                              cells (for points at sea whose nearest cell is a land cell of the coarser data grid);
+#                              points further away (e.g. inland) stay NaN
+#             - error:         the variable must never be missing (e.g. atmospheric data, which covers land and
+#                              sea); NaN in the loaded data within the area and time range of the run or in a sample
+#                              raises an error
 #
 # This is a first, minimal version that contains the variables used by the current consumption models.
 # Environmental values along a route are written to route files with their canonical name and catalogue unit.
@@ -16,62 +25,76 @@ sea_surface_wave_significant_height:
   alias: wave_height
   units: m
   dims: [time, latitude, longitude]
+  missing: nearest_valid
 
 sea_surface_wave_from_direction:
   alias: wave_direction
   units: degree
   dims: [time, latitude, longitude]
   circular: true
+  missing: nearest_valid
 
 sea_surface_wave_period_at_variance_spectral_density_maximum:
   alias: wave_period
   units: s
   dims: [time, latitude, longitude]
+  missing: nearest_valid
 
 eastward_sea_water_velocity:
   alias: u_currents
   units: m / s
   dims: [time, latitude, longitude]
+  missing: nearest_valid
 
 northward_sea_water_velocity:
   alias: v_currents
   units: m / s
   dims: [time, latitude, longitude]
+  missing: nearest_valid
 
 eastward_wind:
   alias: u_wind_speed
   units: m / s
   dims: [time, latitude, longitude]
+  missing: error
 
 northward_wind:
   alias: v_wind_speed
   units: m / s
   dims: [time, latitude, longitude]
+  missing: error
 
 air_pressure_at_mean_sea_level:
   alias: pressure
   units: Pa
   dims: [time, latitude, longitude]
+  missing: error
 
 surface_temperature:
   alias: surface_temperature
   units: deg_C
   dims: [time, latitude, longitude]
+  missing: error
 
 sea_water_temperature:
   alias: water_temperature
   units: deg_C
   dims: [time, latitude, longitude]
+  missing: nearest_valid
 
 # mass fraction of salt in sea water (kg/kg)
 sea_water_salinity:
   alias: salinity
   units: ""
   dims: [time, latitude, longitude]
+  missing: nearest_valid
 
 # depth of the sea floor below mean sea level (positive below sea level, negative on land)
+# Depth data has a value everywhere (also on land), so NaN does not mean land: it only occurs for points outside the
+# depth grid (linear sampling) or for depth files without values on land (e.g. CMEMS 'deptho').
 sea_floor_depth:
   alias: water_depth
   units: m
   dims: [latitude, longitude]
   positive: down
+  missing: nan

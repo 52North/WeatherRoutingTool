@@ -92,8 +92,8 @@ def test_safe_waterdepth(data_dir, constraint_list):
 def test_waterdepth_values(data_dir):
     """
     Test that the water depth is the bilinear interpolation of the sea floor depth (positive below sea level, i.e. the
-    negative ETOPO elevation 'z'), NaN outside the data, and that points with less depth than required are
-    constrained.
+    negative ETOPO elevation 'z'), NaN outside the data, and that points with less depth than required and points
+    without depth (NaN) are constrained.
     """
     depthfile = os.path.join(data_dir, 'reduced_testdata_depth.nc')
     waterdepth = _water_depth(depthfile)
@@ -107,7 +107,8 @@ def test_waterdepth_values(data_dir):
     depth = waterdepth.get_current_depth(lat, lon)
     np.testing.assert_array_equal(depth, expected)
     assert np.isnan(depth[-1])
-    np.testing.assert_array_equal(waterdepth.constraint_on_point(lat, lon, None), expected < 20)
+    np.testing.assert_array_equal(waterdepth.constraint_on_point(lat, lon, None), np.isnan(expected) | (expected < 20))
+    assert waterdepth.constraint_on_point(lat, lon, None)[-1]
 
 
 '''

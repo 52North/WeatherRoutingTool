@@ -8,9 +8,9 @@ import xarray as xr
 
 from WeatherRoutingTool.environmental_data.environment_along_route import EnvironmentAlongRoute
 from WeatherRoutingTool.environmental_data.files import open_environmental_file
-from WeatherRoutingTool.environmental_data.interface import Coverage, VariableRequest
+from WeatherRoutingTool.environmental_data.interface import Coverage, EnvironmentalDataProvider, VariableRequest
 from WeatherRoutingTool.environmental_data.providers import FileProvider, SyntheticProvider
-from WeatherRoutingTool.environmental_data.service import EnvironmentalDataService, resolve
+from WeatherRoutingTool.environmental_data.service import NEAREST_VALID_CELLS, EnvironmentalDataService, resolve
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
 
@@ -80,6 +80,8 @@ def test_service_query_before_setup():
 def test_sample_nearest_matches_xarray_selection(file_service):
     """
     Test that nearest-neighbour sampling gives the same values as the vectorised selection used by the ship models.
+    Where the nearest cell has no value, the wave variables (missing-data policy 'nearest_valid') get the value of a
+    nearby cell instead.
     """
     lat, lon, time = _points()
     env = file_service.sample(WIND + WAVES, lat, lon, time)
@@ -90,7 +92,12 @@ def test_sample_nearest_matches_xarray_selection(file_service):
                                     longitude=xr.DataArray(lon, dims='point'),
                                     time=xr.DataArray(time, dims='point'), method='nearest')
     for name in WIND + WAVES:
-        np.testing.assert_array_equal(env[name].value, expected[name].values)
+        valid = ~np.isnan(expected[name].values)
+        np.testing.assert_array_equal(env[name].value[valid], expected[name].values[valid])
+    # cells near the coast are filled, points further inland (Rügen) stay NaN
+    n_nan_nearest = np.isnan(expected['sea_surface_wave_significant_height'].values).sum()
+    n_nan_sampled = np.isnan(env['sea_surface_wave_significant_height'].value).sum()
+    assert n_nan_sampled < n_nan_nearest
     assert env['eastward_wind'].unit == u.m / u.s
     assert env['sea_surface_wave_from_direction'].unit == u.deg
     ds.close()
@@ -224,3 +231,116 @@ def test_service_with_more_than_one_provider():
     provider = FileProvider(WEATHER_FILE)
     with pytest.raises(WRTEnvironmentalDataError, match='At most one'):
         EnvironmentalDataService([provider, provider])
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# missing-data policy and circular variables
+# ---------------------------------------------------------------------------------------------------------------------
+class _DatasetProvider(EnvironmentalDataProvider):
+    """Provider of an in-memory canonical dataset."""
+    name = 'memory'
+
+    def __init__(self, ds):
+        self.ds = ds
+
+    def available_variables(self):
+        return set(self.ds.data_vars)
+
+    def coverage(self, variable):
+        return Coverage.from_dataset(self.ds)
+
+    def load(self, variables):
+        return [self.ds[list(variables)]]
+
+
+def _grid_dataset(values, name, times=1, units='m'):
+    """Canonical dataset on a 1° grid (latitude 50…, longitude 0…) with the same field at every time step."""
+    values = np.asarray(values, dtype='float32')
+    lat = 50.0 + np.arange(values.shape[0])
+    lon = 0.0 + np.arange(values.shape[1])
+    time = np.datetime64('2025-01-01T00', 'ns') + np.arange(times) * np.timedelta64(3, 'h')
+    data = np.repeat(values[None], times, axis=0)
+    return xr.Dataset({name: (('time', 'latitude', 'longitude'), data, {'units': units})},
+                      coords={'time': time, 'latitude': lat, 'longitude': lon})
+
+
+def _service(ds, required_coverage=None):
+    service = EnvironmentalDataService(_DatasetProvider(ds), required_coverage=required_coverage)
+    service.request(list(ds.data_vars), 'test')
+    service.setup()
+    return service
+
+
+def test_nearest_valid_takes_nearest_cell_with_value():
+    """
+    Test that a point whose nearest cell is NaN (e.g. a land cell of ocean data) gets the value of the nearest cell
+    with a value, and that points without a value within NEAREST_VALID_CELLS cells stay NaN.
+    """
+    n = 2 * NEAREST_VALID_CELLS + 6
+    values = np.full((n, n), np.nan)
+    values[:, 0] = 1.0  # "sea" in the first column, everything else "land"
+    values[0, 0] = 2.0
+    service = _service(_grid_dataset(values, 'sea_surface_wave_significant_height'))
+    time = np.full(4, np.datetime64('2025-01-01T00'))
+    # nearest cells: (50.4, 1.2) -> lat 50, lon 1 (NaN), nearest valid (50, 0) = 2.0;
+    # (53.1, 1.4) -> lat 53, lon 1 (NaN), nearest valid (53, 0) = 1.0; (51, 0) has a value; (51, n-1) is too far
+    lat = np.array([50.4, 53.1, 51.0, 51.0])
+    lon = np.array([1.2, 1.4, 0.0, n - 1.0])
+    sampled = service.sample(['wave_height'], lat, lon, time)['sea_surface_wave_significant_height'].value
+    np.testing.assert_array_equal(sampled[:3], [2.0, 1.0, 1.0])
+    assert np.isnan(sampled[3])
+    # fields are not filled
+    assert np.isnan(service.field('wave_height').values).sum() == np.isnan(values).sum()
+
+
+def test_nearest_valid_also_applies_to_linear_sampling():
+    """Test that linear sampling falls back to the nearest cell with a value where the interpolation gives NaN."""
+    values = np.array([[1.0, np.nan], [1.0, np.nan]])
+    service = _service(_grid_dataset(values, 'sea_surface_wave_significant_height', times=2))
+    time = np.array([np.datetime64('2025-01-01T01')])
+    sampled = service.sample(['wave_height'], [50.5], [0.8], time, method='linear')
+    assert sampled['sea_surface_wave_significant_height'].value[0] == pytest.approx(1.0)
+
+
+def test_missing_policy_error_at_setup():
+    """
+    Test that a variable that must never be missing (wind) is checked at setup within the required coverage (widened
+    by one grid cell), and that a NaN outside it is accepted.
+    """
+    values = np.zeros((6, 6))
+    values[5, 5] = np.nan
+    ds = _grid_dataset(values, 'eastward_wind', times=2, units='m s-1')
+    inside = Coverage(50, 54, 0, 4, datetime(2025, 1, 1), datetime(2025, 1, 1, 3))
+    with pytest.raises(WRTEnvironmentalDataError, match="'eastward_wind' has 2 missing values"):
+        _service(ds, required_coverage=inside)
+    outside = Coverage(50, 53, 0, 3, datetime(2025, 1, 1), datetime(2025, 1, 1, 3))
+    _service(ds, required_coverage=outside)
+
+
+def test_missing_policy_error_when_sampling():
+    """Test that a NaN of a variable that must never be missing raises an error when it is sampled."""
+    values = np.zeros((3, 3))
+    values[2, 2] = np.nan  # outside the required coverage (widened by one cell), so accepted at setup
+    service = _service(_grid_dataset(values, 'eastward_wind', units='m s-1'),
+                       required_coverage=Coverage(50, 50, 0, 0, datetime(2025, 1, 1), datetime(2025, 1, 1)))
+    time = np.array([np.datetime64('2025-01-01T00')])
+    service.sample(['eastward_wind'], [50.0], [0.0], time)
+    with pytest.raises(WRTEnvironmentalDataError, match="'eastward_wind' is missing at 1 of 1 points"):
+        service.sample(['eastward_wind'], [52.0], [2.0], time)
+
+
+def test_missing_policy_nan_is_passed_on(file_service):
+    """Test that the depth (missing-data policy 'nan') is NaN outside the data."""
+    depth = file_service.sample(['sea_floor_depth'], [60.0], [2.5], method='linear')['sea_floor_depth']
+    assert np.isnan(depth.value[0])
+
+
+@pytest.mark.parametrize("directions,expected", [((350.0, 10.0), 0.0), ((90.0, 180.0), 135.0), ((300.0, 0.0), 330.0)])
+def test_linear_sampling_of_circular_variables(directions, expected):
+    """Test that angles are interpolated on the circle, not linearly across 0°/360°."""
+    values = np.array([[directions[0], directions[1]], [directions[0], directions[1]]])
+    service = _service(_grid_dataset(values, 'sea_surface_wave_from_direction', units='degree'))
+    time = np.array([np.datetime64('2025-01-01T00')])
+    sampled = service.sample(['wave_direction'], [50.5], [0.5], time, method='linear')
+    value = sampled['sea_surface_wave_from_direction'].value[0]
+    assert value == pytest.approx(expected, abs=1e-4) or value == pytest.approx(expected + 360, abs=1e-4)

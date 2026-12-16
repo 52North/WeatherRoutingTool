@@ -366,17 +366,3 @@ class TestDPM:
 
         expected_air_temp = np.array([expected('Temperature_surface', i) for i in range(6)]) - 273.15
         np.testing.assert_allclose(env['surface_temperature'].value, expected_air_temp, rtol=0, atol=0.0001)
-
-    def test_missing_wind_is_treated_as_calm(self, direct_power_boat):
-        """Missing wind values (NaN) give no added wind resistance instead of a NaN fuel rate."""
-        courses = np.array([0, 90]) * u.degree
-        env = EnvironmentAlongRoute({
-            'eastward_wind': np.array([np.nan, 0.]) * u.meter / u.second,
-            'northward_wind': np.array([np.nan, 0.]) * u.meter / u.second,
-            'sea_surface_wave_significant_height': np.zeros(2) * u.meter,
-            'sea_surface_wave_from_direction': np.zeros(2) * u.degree,
-            'sea_surface_wave_period_at_variance_spectral_density_maximum': np.zeros(2) * u.second,
-        })
-        resistances = direct_power_boat.evaluate_resistance(env, courses)
-        assert np.all(np.isfinite(resistances['r_wind']))
-        assert resistances['r_wind'][0] == resistances['r_wind'][1]

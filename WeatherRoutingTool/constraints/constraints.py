@@ -531,7 +531,10 @@ class WaterDepth(NegativeContraint):
 
     The depth is the canonical variable ``sea_floor_depth`` (in m, positive below sea level, see
     ``environmental_data/catalogue.yaml``) of the ``EnvironmentalDataService``; it is requested when the constraint is
-    created and interpolated bilinearly at the checked points. Points without depth data are not constrained.
+    created and interpolated bilinearly at the checked points. Points without depth (NaN) count as too shallow. Depth
+    data has a value everywhere (also on land, as negative depth), so NaN does not mean land: it occurs for points
+    outside the depth grid (e.g. candidate points beyond the map, which ``StayOnMap`` rejects as well) or for depth
+    files without values on land.
 
     :param env: environmental data service of the run; must be set up before the constraint is used
     :type env: EnvironmentalDataService
@@ -568,7 +571,8 @@ class WaterDepth(NegativeContraint):
 
     def constraint_on_point(self, lat, lon, time):
         self.check_depth(lat, lon, time)
-        return_value = self.current_depth < self.min_depth
+        # a missing depth (NaN: outside the depth grid or no value in the file) counts as too shallow
+        return_value = np.isnan(self.current_depth) | (self.current_depth < self.min_depth)
         # form.print_step('current_depth:' + str(self.current_depth), 1)
         return return_value
 

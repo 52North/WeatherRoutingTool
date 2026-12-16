@@ -2,12 +2,13 @@
 Variable catalogue: the environmental variables the WRT understands.
 
 The catalogue (``catalogue.yaml``) defines for every variable its canonical name (based on CF standard names), a
-short alias, the unit used inside the WRT and its dimensions.
+short alias, the unit used inside the WRT, its dimensions and how missing values are handled.
 """
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Literal, Optional
 
+import astropy.units as u
 from pydantic import BaseModel, ConfigDict
 
 from WeatherRoutingTool.utils.catalogue import load_package_yaml, parse_unit
@@ -28,11 +29,15 @@ class VariableSpec(QuantitySpec):
     :type circular: bool
     :param positive: direction in which values increase for vertical quantities (``'up'`` or ``'down'``), else None
     :type positive: str or None
+    :param missing: handling of missing values when the variable is sampled: ``'nan'``, ``'nearest_valid'`` or
+        ``'error'`` (see ``catalogue.yaml``)
+    :type missing: str
     """
     alias: str = ''
     dims: tuple = field(default=())
     circular: bool = False
     positive: Optional[str] = None
+    missing: str = 'nan'
 
 
 class _CatalogueEntry(BaseModel):
@@ -42,6 +47,7 @@ class _CatalogueEntry(BaseModel):
     dims: list[str]
     circular: bool = False
     positive: Optional[Literal['up', 'down']] = None
+    missing: Literal['nan', 'nearest_valid', 'error'] = 'nan'
 
 
 @lru_cache(maxsize=1)
@@ -51,9 +57,11 @@ def variable_catalogue() -> dict[str, VariableSpec]:
     catalogue = {}
     for name, entry in raw.items():
         entry = _CatalogueEntry.model_validate(entry)
+        if entry.circular and parse_unit(entry.units) != u.deg:
+            raise WRTEnvironmentalDataError(f"Variable catalogue: circular variable '{name}' must be in degrees")
         catalogue[name] = VariableSpec(name=name, unit=parse_unit(entry.units), alias=entry.alias,
                                        dims=tuple(entry.dims), circular=entry.circular,
-                                       positive=entry.positive)
+                                       positive=entry.positive, missing=entry.missing)
     aliases = [spec.alias for spec in catalogue.values()]
     if len(set(aliases)) != len(aliases):
         raise WRTEnvironmentalDataError('Variable catalogue: aliases are not unique')

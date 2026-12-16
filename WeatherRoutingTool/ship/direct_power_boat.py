@@ -194,10 +194,8 @@ class DirectPowerBoat(Boat):
         :return: wind resistance ``r_wind`` and wave resistance ``r_waves``
         :rtype: dict
         """
-        # missing wind values (NaN) are treated as calm (no added wind resistance)
-        u_wind = np.nan_to_num(env['eastward_wind'].value) * env['eastward_wind'].unit
-        v_wind = np.nan_to_num(env['northward_wind'].value) * env['northward_wind'].unit
-        r_wind = self.get_wind_resistance(u_wind, v_wind, courses)
+        # wind is never missing (missing-data policy 'error' in the variable catalogue)
+        r_wind = self.get_wind_resistance(env['eastward_wind'], env['northward_wind'], courses)
         r_waves = self.get_wave_resistance(env['sea_surface_wave_significant_height'],
                                            env['sea_surface_wave_from_direction'],
                                            env['sea_surface_wave_period_at_variance_spectral_density_maximum'])
