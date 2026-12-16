@@ -153,6 +153,26 @@ def test_harmonise_applies_scaling():
     assert float(ds['VHM0'].mean()) == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("fill_attr", ['_FillValue', 'missing_value'])
+def test_harmonise_masks_fill_value_of_packed_data(fill_attr):
+    """Test that the fill value of packed integer data becomes NaN and is not scaled like a value."""
+    ds = xr.Dataset({'VHM0': (('latitude', 'longitude'), np.array([[100, -32767]], dtype='int16'),
+                              {'scale_factor': 0.01, 'add_offset': 0.0, fill_attr: np.int16(-32767)})},
+                    coords={'latitude': [50.0], 'longitude': [0.0, 1.0]})
+    values = harmonise(ds)['VHM0'].values
+    assert values[0, 0] == pytest.approx(1.0)
+    assert np.isnan(values[0, 1])
+
+
+def test_harmonise_rejects_packed_data_without_fill_value():
+    """Test that packed integer data without fill value is rejected instead of scaling its fill value."""
+    ds = xr.Dataset({'VHM0': (('latitude', 'longitude'), np.array([[100, -32767]], dtype='int16'),
+                              {'scale_factor': 0.01, 'add_offset': 0.0})},
+                    coords={'latitude': [50.0], 'longitude': [0.0, 1.0]})
+    with pytest.raises(WRTEnvironmentalDataError, match="no '_FillValue' or 'missing_value'"):
+        harmonise(ds)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # download sources
 # ---------------------------------------------------------------------------------------------------------------------
