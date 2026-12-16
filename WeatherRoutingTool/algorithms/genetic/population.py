@@ -345,8 +345,9 @@ class IsoFuelPopulation(Population):
 
     Produces initial routes using the IsoFuel algorithm's
     ISOCHRONE_NUMBER_OF_STEPS configuration. If the number of generated routes
-    is lesser than the expected n_samples number of individuals, the last
-    produced route is repeated until the required number of individuals are met
+    is lesser than the expected n_samples number of individuals, remaining
+    individuals are created by perturbing copies of the generated routes to
+    preserve initial population diversity.
     """
 
     def __init__(self, config: Config, default_route, constraints_list, pop_size):
@@ -360,14 +361,60 @@ class IsoFuelPopulation(Population):
         self.patcher = PatchFactory.get_patcher(config=config, patch_type="isofuel_multiple_routes",
                                                 application="initial population")
 
+    def _perturb_route(
+            self,
+            route: np.ndarray,
+            max_attempts: int = 10,
+            min_dist: float = 1e3,
+            max_dist: float = 1e4,
+    ) -> np.ndarray:
+        """Return a perturbed copy of ``route`` that satisfies constraints.
+
+        Interior waypoints are shifted along a random geodesic bearing and
+        distance while keeping the start and destination waypoints fixed. If
+        no constraint-free perturbation is found within ``max_attempts``, an
+        unperturbed copy of ``route`` is returned.
+
+        :param route: Route array of shape ``(n_waypoints, 3)``.
+        :type route: np.ndarray
+        :param max_attempts: Maximum perturbation attempts before falling back.
+        :type max_attempts: int
+        :param min_dist: Minimum perturbation distance in meters.
+        :type min_dist: float
+        :param max_dist: Maximum perturbation distance in meters.
+        :type max_dist: float
+        :return: Perturbed (or fallback copied) route array.
+        :rtype: np.ndarray
+        """
+        if route.shape[0] <= 2:
+            return np.copy(route)
+
+        n_interior = route.shape[0] - 2
+        n_perturb = max(1, min(n_interior, max(1, n_interior // 3)))
+
+        for _ in range(max_attempts):
+            candidate = np.copy(route)
+            indices = self.rng.choice(np.arange(1, route.shape[0] - 1), size=n_perturb, replace=False)
+            for idx in indices:
+                bearing = float(self.rng.uniform(0.0, 360.0))
+                dist = float(self.rng.uniform(min_dist, max_dist))
+                moved = geod.Direct(candidate[idx, 0], candidate[idx, 1], bearing, dist)
+                candidate[idx, 0] = moved["lat2"]
+                candidate[idx, 1] = moved["lon2"]
+
+            if not self.constraints_list or not utils.get_constraints(candidate, self.constraints_list):
+                return candidate
+
+        return np.copy(route)
+
     def generate(self, problem, n_samples, **kw):
         """Generate the initial population.
 
         Calls the :py:class:`IsofuelPatcher<WeatherRoutingTool.algorithms.genetic.patcher.IsofuelPatcher>` to patch
         routes from the start coordinates to the destination. In case an `ARRIVAL_TIME` is specified, a dummy boat speed
-        is passed that is later on recalculated by `recalculate_speed_for_route`. If  the number `n_samples` of routes
-        can not be provided by the patcher, the last route that can be provided is copied until the requested number of
-        routes has been achieved.
+        is passed that is later on recalculated by `recalculate_speed_for_route`. If the number `n_samples` of routes
+        can not be provided by the patcher, remaining individuals are filled with constraint-validated perturbed copies
+        of the generated routes.
 
         :params problem: routing problem
         :type problem: Problem
@@ -385,17 +432,22 @@ class IsoFuelPopulation(Population):
             boat_speed = 6 * u.meter / u.second  # add dummy speed, will be recalculated
         routes = self.patcher.patch(self.src + (boat_speed.value,), self.dst + (boat_speed.value,), self.departure_time)
 
+        if not routes:
+            raise GeneticInitialPopulationError("Could not generate any initial routes using IsofuelPatcher.")
+
         X = np.full((n_samples, 1), None, dtype=object)
 
-        for i, rt in enumerate(routes):
+        n_valid = min(len(routes), n_samples)
+        for i, rt in enumerate(routes[:n_valid]):
             if self.boat_speed_from_arrival_time:
                 rt = self.recalculate_speed_for_route(rt)
 
             X[i, 0] = rt
 
-        # fallback: fill all other individuals with the same population as the last one
-        for j in range(i + 1, n_samples):
-            X[j, 0] = np.copy(X[j - 1, 0])
+        # fallback: fill remaining individuals with perturbed copies of valid routes
+        for j in range(n_valid, n_samples):
+            base_route = X[j % n_valid, 0]
+            X[j, 0] = self._perturb_route(base_route)
         return X
 
 

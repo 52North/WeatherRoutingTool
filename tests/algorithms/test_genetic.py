@@ -12,7 +12,7 @@ from astropy import units as u
 import WeatherRoutingTool.algorithms.genetic.utils as utils
 import WeatherRoutingTool.utils.graphics as graphics
 from WeatherRoutingTool.algorithms.genetic import Genetic
-from WeatherRoutingTool.utils.errors import GeneticOptimisationError, WRTErrorCodes
+from WeatherRoutingTool.utils.errors import GeneticInitialPopulationError, GeneticOptimisationError, WRTErrorCodes
 from WeatherRoutingTool.algorithms.genetic.crossover import SinglePointCrossover, SpeedCrossover, TwoPointCrossoverSpeed
 from WeatherRoutingTool.algorithms.genetic.patcher import PatcherBase, GreatCircleRoutePatcher, IsofuelPatcher, \
     GreatCircleRoutePatcherSingleton, IsofuelPatcherSingleton, PatchFactory
@@ -495,3 +495,69 @@ def test_twopoint_crossover_speed(plt, isofuel_single_route_config, constraint_l
 
     pyplot.tight_layout()
     plt.saveas = "test_twopoint_crossover_speed.png"
+
+
+def test_isofuel_population_fallback_diversity(isofuel_single_route_config, constraint_list, monkeypatch):
+    """Verify IsoFuelPopulation perturbs fallback routes to maintain initial diversity."""
+    isofuel_single_route_config.GENETIC_RANDOM_SEED = 42
+    isofuel_single_route_config.GENETIC_OBJECTIVES = {"fuel": 1.0}
+    pop = IsoFuelPopulation(
+        config=isofuel_single_route_config,
+        default_route=[35.199, 15.490, 32.737, 28.859],
+        constraints_list=constraint_list,
+        pop_size=5,
+    )
+    base_route = get_dummy_route_input()[0, 0]
+    monkeypatch.setattr(pop.patcher, "patch", lambda *args, **kwargs: [np.copy(base_route)])
+    monkeypatch.setattr(utils, "get_constraints", lambda route, constraints: 0)
+
+    X = pop.generate(problem=None, n_samples=5)
+
+    assert X.shape == (5, 1)
+    assert np.array_equal(X[0, 0], base_route)
+
+    for idx in range(1, 5):
+        # Start/end coordinates and speeds remain intact while interior waypoints vary
+        assert np.array_equal(X[idx, 0][0], base_route[0])
+        assert np.array_equal(X[idx, 0][-1], base_route[-1])
+        assert not np.array_equal(X[idx, 0][:, :2], base_route[:, :2])
+
+    for i in range(1, 5):
+        for j in range(i + 1, 5):
+            assert not np.array_equal(X[i, 0][:, :2], X[j, 0][:, :2])
+
+
+def test_isofuel_population_fallback_respects_constraints(isofuel_single_route_config, constraint_list, monkeypatch):
+    """Verify fallback returns an unperturbed copy if all perturbations violate constraints."""
+    isofuel_single_route_config.GENETIC_RANDOM_SEED = 7
+    isofuel_single_route_config.GENETIC_OBJECTIVES = {"fuel": 1.0}
+    pop = IsoFuelPopulation(
+        config=isofuel_single_route_config,
+        default_route=[35.199, 15.490, 32.737, 28.859],
+        constraints_list=constraint_list,
+        pop_size=3,
+    )
+    base_route = get_dummy_route_input()[0, 0]
+    monkeypatch.setattr(pop.patcher, "patch", lambda *args, **kwargs: [np.copy(base_route)])
+    monkeypatch.setattr(utils, "get_constraints", lambda route, constraints: 1)
+
+    X = pop.generate(problem=None, n_samples=3)
+
+    assert X.shape == (3, 1)
+    for idx in range(3):
+        assert np.array_equal(X[idx, 0], base_route)
+        assert X[idx, 0] is not base_route
+
+
+def test_isofuel_population_raises_when_no_routes_generated(isofuel_single_route_config, constraint_list, monkeypatch):
+    """Verify IsoFuelPopulation raises GeneticInitialPopulationError when patcher returns empty."""
+    pop = IsoFuelPopulation(
+        config=isofuel_single_route_config,
+        default_route=[35.199, 15.490, 32.737, 28.859],
+        constraints_list=constraint_list,
+        pop_size=3,
+    )
+    monkeypatch.setattr(pop.patcher, "patch", lambda *args, **kwargs: [])
+
+    with pytest.raises(GeneticInitialPopulationError):
+        pop.generate(problem=None, n_samples=3)
