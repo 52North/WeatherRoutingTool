@@ -225,11 +225,16 @@ class DijkstraGlobalLandMask(RoutingAlg):
         points_to_geojson([node for node in graph.nodes], filename, step=step)
 
     def subset_bbox(self):
-        min_lon_idx = np.argmin(np.abs(self.longitude - self.map_ext.lon1))
-        max_lon_idx = np.argmin(np.abs(self.longitude - self.map_ext.lon2))
-        min_lat_idx = np.argmin(np.abs(self.latitude - self.map_ext.lat1))
-        max_lat_idx = np.argmin(np.abs(self.latitude - self.map_ext.lat2))
-        self.longitude = self.longitude[min(min_lon_idx, max_lon_idx):max(min_lon_idx, max_lon_idx)]
-        self.latitude = self.latitude[min(min_lat_idx, max_lat_idx):max(min_lat_idx, max_lat_idx)]
-        self.mask = self.mask[min(min_lat_idx, max_lat_idx):max(min_lat_idx, max_lat_idx),
-                              min(min_lon_idx, max_lon_idx):max(min_lon_idx, max_lon_idx)]
+        if not hasattr(self, '_full_longitude'):
+            self._full_longitude = self.longitude
+            self._full_latitude = self.latitude
+            self._full_mask = self.mask
+        min_lon_idx = np.argmin(np.abs(self._full_longitude - self.map_ext.lon1))
+        max_lon_idx = np.argmin(np.abs(self._full_longitude - self.map_ext.lon2))
+        min_lat_idx = np.argmin(np.abs(self._full_latitude - self.map_ext.lat1))
+        max_lat_idx = np.argmin(np.abs(self._full_latitude - self.map_ext.lat2))
+        lon_slice = slice(min(min_lon_idx, max_lon_idx), max(min_lon_idx, max_lon_idx) + 1)
+        lat_slice = slice(min(min_lat_idx, max_lat_idx), max(min_lat_idx, max_lat_idx) + 1)
+        self.longitude = self._full_longitude[lon_slice]
+        self.latitude = self._full_latitude[lat_slice]
+        self.mask = self._full_mask[lat_slice, lon_slice]
