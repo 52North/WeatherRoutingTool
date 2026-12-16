@@ -95,7 +95,7 @@ class Genetic(RoutingAlg):
         """
         plt.set_loglevel(level='warning')  # deactivate matplotlib debug messages if debug mode activated
         seed = None
-        if self.config.GENETIC_RANDOM_SEED:
+        if self.config.GENETIC_RANDOM_SEED is not None:
             logger.info('Fixing random seed for genetic algorithm.')
             seed = self.config.GENETIC_RANDOM_SEED
 
