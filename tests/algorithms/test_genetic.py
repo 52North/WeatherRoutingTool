@@ -49,6 +49,28 @@ def test_isofuelpatcher_no_singleton(isofuel_single_route_config):
     assert id(pt_two) != id(pt_one)
 
 
+def test_genetic_seed_zero_is_passed_to_optimizer(monkeypatch, isofuel_single_route_config, constraint_list):
+    """Seed 0 is a valid deterministic seed, not the same as an unset seed."""
+    import WeatherRoutingTool.algorithms.genetic as genetic_module
+
+    isofuel_single_route_config.GENETIC_RANDOM_SEED = 0
+    algorithm = Genetic(isofuel_single_route_config)
+
+    monkeypatch.setattr(genetic_module, "RoutingProblem", lambda **kwargs: object())
+    monkeypatch.setattr(genetic_module.PopulationFactory, "get_population", lambda *args: None)
+    monkeypatch.setattr(genetic_module.CrossoverFactory, "get_crossover", lambda *args: None)
+    monkeypatch.setattr(genetic_module.MutationFactory, "get_mutation", lambda *args: None)
+    monkeypatch.setattr(genetic_module.RepairFactory, "get_repair", lambda *args: None)
+
+    def capture_seed(problem, initial_population, crossover, mutation, duplicates, repair, seed):
+        return seed
+
+    algorithm.optimize = capture_seed
+    algorithm.terminate = lambda res, problem: res
+
+    assert algorithm.execute_routing(None, None, constraint_list) == 0
+
+
 def get_dummy_route_input(length='long'):
     route1 = np.array([
         [35.199, 15.490, 10],
