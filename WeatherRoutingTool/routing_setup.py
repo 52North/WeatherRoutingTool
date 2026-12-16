@@ -42,7 +42,10 @@ def setup_routing(config, ship_config, env: Optional[EnvironmentalDataService] =
     data is loaded only once; if it is already set up, only variables that it has loaded can be requested.
 
     The water depth constraint is created if the provider offers ``sea_floor_depth``, the time frame of the constraint
-    ``'in_time'`` if it offers time-dependent (weather) variables.
+    ``'in_time'`` if it offers time-dependent (weather) variables. If environmental data is used without the
+    constraints ``'on_map'`` or (for weather data) ``'in_time'``, a warning is logged: outside ``DEFAULT_MAP`` and
+    after the time range of the weather data, the sampled values are those of the border cells or of the last time
+    step.
 
     :param config: validated configuration
     :type config: WeatherRoutingTool.config.Config
@@ -69,6 +72,7 @@ def setup_routing(config, ship_config, env: Optional[EnvironmentalDataService] =
     elif "in_time" in constraints:
         logger.warning("No weather data used. Ignoring constraint 'in_time'.")
         constraints.remove("in_time")
+    _warn_about_missing_bounds(constraints, available, time_frame is not None)
 
     boat = ShipFactory.get_ship(config.BOAT_TYPE, ship_config, env)
 
@@ -79,3 +83,19 @@ def setup_routing(config, ship_config, env: Optional[EnvironmentalDataService] =
         constraints_string_list=constraints, map_size=default_map, water_depth=water_depth,
         waypoints=config.INTERMEDIATE_WAYPOINTS, courses_path=config.COURSES_FILE, time_frame=time_frame)
     return env, boat, water_depth, constraint_list
+
+
+def _warn_about_missing_bounds(constraints, available, uses_weather):
+    """
+    Warn if environmental data is used, but routes may leave the area or the time range of the data.
+
+    The data covers at least ``DEFAULT_MAP`` and the time range of the weather data (checked when the data is set up),
+    but points outside get the values of the border cells or of the last time step without notice.
+    """
+    if available and "on_map" not in constraints:
+        logger.warning("Environmental data is used without the constraint 'on_map': routes may leave DEFAULT_MAP, "
+                       "where the environmental values are those of the border of the data.")
+    if uses_weather and "in_time" not in constraints:
+        logger.warning("Weather data is used without the constraint 'in_time': routes may end after the time range "
+                       "of the weather data (DEPARTURE_TIME + TIME_FORECAST), where the values of the last time step "
+                       "are used.")

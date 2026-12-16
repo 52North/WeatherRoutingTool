@@ -319,7 +319,7 @@ class EnvironmentalDataService:
         # FIXME: points outside the area or the time range of the data silently get the values of the border cells or
         #  of the first/last time step (the nearest grid point); they are not treated as missing. This happens for
         #  routes that leave DEFAULT_MAP or end after DEPARTURE_TIME + TIME_FORECAST, unless the constraints 'on_map'
-        #  and 'in_time' are used.
+        #  and 'in_time' are used (the routing setup only warns, see routing_setup._warn_about_missing_bounds).
         indices = _nearest_indices(ds, dims, lat, lon, time)
         # keeps the dtype of the data
         values = {name: ds[name].values[tuple(indices[dim] for dim in ds[name].dims)] for name in names}

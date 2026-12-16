@@ -47,3 +47,26 @@ def test_setup_without_weather_data(config_dir, caplog):
         _, _, _, constraints = _setup(config_dir, depth_only, ["land_crossing_global_land_mask", "in_time"])
     assert "Ignoring constraint 'in_time'" in caplog.text
     assert not any(type(c).__name__ == 'StayInTime' for c in constraints.negative_constraints_continuous)
+
+
+@pytest.mark.parametrize("constraints,warnings", [
+    (["land_crossing_global_land_mask"], ["without the constraint 'on_map'", "without the constraint 'in_time'"]),
+    (["land_crossing_global_land_mask", "on_map"], ["without the constraint 'in_time'"]),
+    (["land_crossing_global_land_mask", "on_map", "in_time"], []),
+])
+def test_setup_warns_about_missing_bounds(config_dir, caplog, constraints, warnings):
+    """With environmental data, missing 'on_map' and (for weather data) 'in_time' constraints are warned about."""
+    data = {"provider": "file", "weather": "tests/data/tests_weather_data.nc"}
+    with caplog.at_level('WARNING', logger='WRT'):
+        _setup(config_dir, data, constraints)
+    for text in ("without the constraint 'on_map'", "without the constraint 'in_time'"):
+        assert (text in caplog.text) == (text in warnings)
+
+
+def test_setup_warns_about_on_map_only_for_depth_data(config_dir, caplog):
+    """With depth data only, the warning about 'in_time' is not given (there is no time range)."""
+    with caplog.at_level('WARNING', logger='WRT'):
+        _setup(config_dir, {"provider": "file", "depth": "tests/data/tests_depth_data.nc"},
+               ["land_crossing_global_land_mask"])
+    assert "without the constraint 'on_map'" in caplog.text
+    assert "without the constraint 'in_time'" not in caplog.text
