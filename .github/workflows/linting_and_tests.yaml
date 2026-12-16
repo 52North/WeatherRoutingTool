@@ -20,8 +20,6 @@ jobs:
 
     runs-on: ubuntu-latest
     env:
-      WRT_WEATHER_DATA: '${{ github.workspace }}/tests/data/reduced_testdata_weather.nc'
-      WRT_DEPTH_DATA: '${{ github.workspace }}/tests/data/reduced_testdata_depth.nc'
       WRT_BASE_PATH: '${{ github.workspace }}'
       GL_TOKEN: '${{ secrets.GL_TOKEN }}'
     strategy:
