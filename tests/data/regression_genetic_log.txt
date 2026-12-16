@@ -1,3 +1,4 @@
+ - WRT.execute_routing: WARNING  Weather data is used without the constraint 'in_time': routes may end after the time range of the weather data (DEPARTURE_TIME + TIME_FORECAST), where the values of the last time step are used.
  - WRT         : INFO     Initialising ship
  - WRT         : INFO     Use direct power method for modeling fuel consumption.
  - WRT         : INFO     Outputs of the consumption model: fuel_rate, speed, power, r_wind
@@ -20,6 +21,7 @@
  - WRT.Config  : WARNING  Your 'BOAT_SPEED' is higher than 10 m/s. Have you considered that this program works with m/s?
  - WRT.Config  : INFO     arrival time: None
  - WRT.Config  : INFO     speed: 600.0
+ - WRT.execute_routing: WARNING  Weather data is used without the constraint 'in_time': routes may end after the time range of the weather data (DEPARTURE_TIME + TIME_FORECAST), where the values of the last time step are used.
  - WRT         : INFO     Initialising ship
  - WRT         : INFO     Use speedy isobased model for modeling fuel consumption.
  - WRT         : INFO     Outputs of the consumption model: fuel_rate, speed
@@ -31,6 +33,7 @@
  - WRT.Config  : WARNING  Your 'BOAT_SPEED' is higher than 10 m/s. Have you considered that this program works with m/s?
  - WRT.Config  : INFO     arrival time: None
  - WRT.Config  : INFO     speed: 600.0
+ - WRT.execute_routing: WARNING  Weather data is used without the constraint 'in_time': routes may end after the time range of the weather data (DEPARTURE_TIME + TIME_FORECAST), where the values of the last time step are used.
  - WRT         : INFO     Initialising ship
  - WRT         : INFO     Use speedy isobased model for modeling fuel consumption.
  - WRT         : INFO     Outputs of the consumption model: fuel_rate, speed
