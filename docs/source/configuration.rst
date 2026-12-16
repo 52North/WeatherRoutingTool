@@ -350,7 +350,10 @@ The ``download`` provider downloads the weather data from the sources ``gfs``, `
 ``cmems_current`` and combines them on the grid of ``cmems_wave``. The option ``weather_sources`` restricts the download
 to some of them, e.g. ``"options": {"weather_sources": ["gfs", "cmems_wave"]}``. If ``cmems_wave`` is not selected, the
 data is combined on the grid of the first selected source in the order ``cmems_current``, ``cmems_physics``, ``gfs``
-(independent of the order in ``weather_sources``).
+(independent of the order in ``weather_sources``). The time step of the downloaded data is ``DELTA_TIME_FORECAST``:
+the hourly CMEMS data is downloaded every ``DELTA_TIME_FORECAST`` hours and the 3-hourly wave data every
+``DELTA_TIME_FORECAST / 3``-th time step, so ``DELTA_TIME_FORECAST`` must be a multiple of 3 h if ``cmems_wave`` is
+used. An existing weather file is reused without checking its time step.
 
 Unknown keys are rejected. The map, the time range and the time resolution are taken from ``DEFAULT_MAP``,
 ``DEPARTURE_TIME``, ``TIME_FORECAST`` and ``DELTA_TIME_FORECAST``. ``ENVIRONMENTAL_DATA`` is not needed for the algorithms

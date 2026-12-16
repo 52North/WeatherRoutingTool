@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -10,7 +10,7 @@ from WeatherRoutingTool.environmental_data.combinator import combine_datasets, h
 from WeatherRoutingTool.environmental_data.downloads import (REFERENCE_SOURCES, SOURCES, WEATHER_SOURCES,
                                                              DownloadSource, reference_source, select_sources,
                                                              sources_mapping)
-from WeatherRoutingTool.utils.errors import WRTAPIError, WRTEnvironmentalDataError
+from WeatherRoutingTool.utils.errors import WRTAPIError, WRTConfigError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.environmental_data.utils import get_theta_from_uv, get_u, get_v
 
@@ -220,12 +220,12 @@ def test_subset_applies_buffer_and_extra(monkeypatch):
     start, end = datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 12)
     bbox = Map(50, 0, 52, 2)
 
-    subset_phys = SOURCES['cmems_physics'].subset(bbox, start, end)
+    subset_phys = SOURCES['cmems_physics'].subset(bbox, start, end, timedelta(hours=3))
     assert subset_phys['time'] == slice('2024-12-31T23:30:00', '2025-01-01T15:00:00', 3)
     assert subset_phys['latitude'] == slice(50, 52)
     assert 'extra' not in subset_phys
 
-    subset_gfs = SOURCES['gfs'].subset(bbox, start, end)
+    subset_gfs = SOURCES['gfs'].subset(bbox, start, end, timedelta(hours=3))
     assert subset_gfs['time'] == slice('2025-01-01T00:00:00', '2025-01-01T12:00:00', None)
     assert subset_gfs['extra'] == {'height_above_ground': 10}
 
@@ -233,6 +233,27 @@ def test_subset_applies_buffer_and_extra(monkeypatch):
     assert 'time' not in subset_depth
     with pytest.raises(WRTEnvironmentalDataError, match='needs a time range'):
         SOURCES['gfs'].subset(bbox)
+
+
+@pytest.mark.parametrize("hours,steps", [
+    (3, {'gfs': None, 'cmems_wave': 1, 'cmems_physics': 3, 'cmems_current': 3, 'etopo': None}),
+    (6, {'gfs': None, 'cmems_wave': 2, 'cmems_physics': 6, 'cmems_current': 6, 'etopo': None}),
+    (None, {'gfs': None, 'cmems_wave': None, 'cmems_physics': None, 'cmems_current': None, 'etopo': None}),
+])
+def test_time_step_follows_time_resolution(hours, steps):
+    """
+    Test that the step of the time slice is the time resolution divided by the time step of the source; sources
+    without a constant time step (GFS) and static sources get every time.
+    """
+    time_res = None if hours is None else timedelta(hours=hours)
+    assert {name: source.time_step(time_res) for name, source in SOURCES.items()} == steps
+
+
+@pytest.mark.parametrize("hours", [4, 1, 0.5])
+def test_time_step_rejects_time_resolution_that_does_not_fit(hours):
+    """Test that a time resolution that is not a multiple of the time step of the source is rejected."""
+    with pytest.raises(WRTConfigError, match="not a multiple of the time step"):
+        SOURCES['cmems_wave'].time_step(timedelta(hours=hours))
 
 
 def test_fetch_uses_downloader(monkeypatch):

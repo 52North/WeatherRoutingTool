@@ -2,10 +2,10 @@
 Sources of environmental data that are downloaded with the maridatadownloader.
 
 A ``DownloadSource`` describes how the WRT requests one dataset of a maridatadownloader downloader: the downloader and
-its arguments, the credentials, the subset (level selection, time buffer and step) and the variables. Every source has
-a built-in mapping with the same name (``environmental_data/mappings``), which converts its data to the canonical
-variables. Downloading works the same way for every source, so a new source needs only a ``DownloadSource`` and a
-mapping, no new code.
+its arguments, the credentials, the subset (level selection, time buffer and native time step) and the variables.
+Every source has a built-in mapping with the same name (``environmental_data/mappings``), which converts its data to
+the canonical variables. Downloading works the same way for every source, so a new source needs only a
+``DownloadSource`` and a mapping, no new code.
 
 The facts about the sources (dataset ids, time grids, credentials) should move to maridatadownloader later.
 """
@@ -19,7 +19,7 @@ import xarray as xr
 
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.environmental_data.mapping import SourceMapping, builtin_mapping, merge_mappings
-from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
 
 logger = logging.getLogger('WRT.environmental_data')
@@ -42,7 +42,8 @@ class DownloadSource:
     :param variables: source variables that are requested by default; None for all variables of the mapping
     :param extra: additional subset dimensions, e.g. the level ``{'height_above_ground': 10}``
     :param time_buffer: widening (before, after) of the requested time range, e.g. for time grids with an offset
-    :param time_step: step of the requested time slice (every n-th time of the source); None for every time
+    :param native_step: time step of the source, from which the step of the requested time slice is derived for the
+        time resolution of the run (see ``time_step``); None if it is not constant (every time is requested)
     :param static: True if the data has no time dimension (e.g. depth data)
     """
     name: str
@@ -52,7 +53,7 @@ class DownloadSource:
     variables: Optional[tuple[str, ...]] = None
     extra: Mapping = field(default_factory=dict)
     time_buffer: tuple[timedelta, timedelta] = (timedelta(0), timedelta(0))
-    time_step: Optional[int] = None
+    native_step: Optional[timedelta] = None
     static: bool = False
 
     def mapping(self) -> SourceMapping:
@@ -75,7 +76,26 @@ class DownloadSource:
             raise WRTEnvironmentalDataError(f"Variables {unknown} are not available from source '{self.name}'")
         return variables
 
-    def subset(self, area: Map, time_start: Optional[datetime] = None, time_end: Optional[datetime] = None):
+    def time_step(self, time_res: Optional[timedelta]) -> Optional[int]:
+        """
+        Return the step of the requested time slice (every n-th time of the source) for a time resolution.
+
+        :param time_res: time resolution of the run (``DELTA_TIME_FORECAST``); None for every time of the source
+        :type time_res: datetime.timedelta or None
+        :return: step, or None for every time (no time resolution, or the source has no constant time step)
+        :rtype: int or None
+        :raises WRTConfigError: if the time resolution is not a multiple of the time step of the source
+        """
+        if time_res is None or self.native_step is None or self.static:
+            return None
+        step, rest = divmod(time_res, self.native_step)
+        if step < 1 or rest:
+            raise WRTConfigError(f"The time resolution {time_res} (DELTA_TIME_FORECAST) is not a multiple of the "
+                                 f"time step {self.native_step} of the source '{self.name}'")
+        return step
+
+    def subset(self, area: Map, time_start: Optional[datetime] = None, time_end: Optional[datetime] = None,
+               time_res: Optional[timedelta] = None):
         """
         Build the maridatadownloader subset of a request.
 
@@ -85,6 +105,8 @@ class DownloadSource:
         :type time_start: datetime.datetime or None
         :param time_end: end of the requested time range (ignored for static sources)
         :type time_end: datetime.datetime or None
+        :param time_res: time resolution of the run (see ``time_step``); None for every time of the source
+        :type time_res: datetime.timedelta or None
         :rtype: maridatadownloader.BoxSubset
         """
         from maridatadownloader import BoxSubset
@@ -95,7 +117,7 @@ class DownloadSource:
                 raise WRTEnvironmentalDataError(f"Source '{self.name}' needs a time range")
             before, after = self.time_buffer
             kwargs['time'] = slice((time_start - before).strftime(TIME_FORMAT),
-                                   (time_end + after).strftime(TIME_FORMAT), self.time_step)
+                                   (time_end + after).strftime(TIME_FORMAT), self.time_step(time_res))
         if self.extra:
             kwargs['extra'] = dict(self.extra)
         return BoxSubset(**kwargs)
@@ -109,7 +131,7 @@ class DownloadSource:
         return get_downloader(self.downloader, **kwargs)
 
     def fetch(self, area: Map, time_start: Optional[datetime] = None, time_end: Optional[datetime] = None,
-              variables: Optional[Iterable[str]] = None) -> xr.Dataset:
+              variables: Optional[Iterable[str]] = None, time_res: Optional[timedelta] = None) -> xr.Dataset:
         """
         Download the data of the source.
 
@@ -117,16 +139,18 @@ class DownloadSource:
         :param time_start: start of the requested time range (not needed for static sources)
         :param time_end: end of the requested time range (not needed for static sources)
         :param variables: source variables; None for the default variables
+        :param time_res: time resolution of the run (see ``time_step``); None for every time of the source
         :return: data with the names and units of the source
         :rtype: xarray.Dataset
         """
         variables = self.check_variables(variables) if variables is not None else list(self.default_variables())
         logger.info(form.get_log_step(f"Downloading '{self.name}' ({self._label()})", 1))
         return self.open_downloader().get_xarray_dataset(parameters=variables,
-                                                         subset=self.subset(area, time_start, time_end))
+                                                         subset=self.subset(area, time_start, time_end, time_res))
 
     def save_to_file(self, path, area: Map, time_start: Optional[datetime] = None,
-                     time_end: Optional[datetime] = None, variables: Optional[Iterable[str]] = None):
+                     time_end: Optional[datetime] = None, variables: Optional[Iterable[str]] = None,
+                     time_res: Optional[timedelta] = None):
         """
         Download the data of the source directly to a netCDF file, without loading it into memory.
 
@@ -137,12 +161,13 @@ class DownloadSource:
         :param time_start: start of the requested time range (not needed for static sources)
         :param time_end: end of the requested time range (not needed for static sources)
         :param variables: source variables; None for all variables of the downloader
+        :param time_res: time resolution of the run (see ``time_step``); None for every time of the source
         """
         if variables is not None:
             variables = self.check_variables(variables)
         logger.info(form.get_log_step(f"Downloading '{self.name}' ({self._label()}) to {path}", 1))
         self.open_downloader().save_to_file(path, parameters=variables,
-                                            subset=self.subset(area, time_start, time_end))
+                                            subset=self.subset(area, time_start, time_end, time_res))
 
     def _label(self) -> str:
         return self.downloader_kwargs.get('dataset_id', self.downloader)
@@ -150,19 +175,20 @@ class DownloadSource:
 
 #: built-in sources by name
 SOURCES: dict[str, DownloadSource] = {source.name: source for source in (
+    # the time step of GFS is not constant (hourly, later 3-hourly), so every time is requested
     DownloadSource('gfs', 'gfs',
                    variables=('Temperature_surface', 'u-component_of_wind_height_above_ground',
                               'v-component_of_wind_height_above_ground', 'Pressure_reduced_to_MSL_msl'),
                    extra={'height_above_ground': 10}),
     DownloadSource('cmems_wave', 'cmems', {'dataset_id': 'cmems_mod_glo_wav_anfc_0.083deg_PT3H-i'},
-                   credentials=CMEMS_CREDENTIALS, variables=('VMDR', 'VHM0', 'VTPK')),
-    # hourly means at :30; every third time is requested (3-hourly data)
+                   credentials=CMEMS_CREDENTIALS, variables=('VMDR', 'VHM0', 'VTPK'), native_step=timedelta(hours=3)),
+    # hourly means at :30
     DownloadSource('cmems_physics', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_0.083deg_PT1H-m'},
                    credentials=CMEMS_CREDENTIALS, variables=('thetao', 'so'),
-                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), time_step=3),
+                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), native_step=timedelta(hours=1)),
     DownloadSource('cmems_current', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_merged-uv_PT1H-i'},
                    credentials=CMEMS_CREDENTIALS, variables=('utotal', 'vtotal'),
-                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), time_step=3),
+                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), native_step=timedelta(hours=1)),
     DownloadSource('etopo', 'etopo', {'chunks': {'latitude': '100MB', 'longitude': '100MB'}}, static=True),
 )}
 

@@ -137,10 +137,12 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
     variables and the coverage are derived from the mapping and the requested area and time range.
     """
     calls = []
+    resolutions = set()
 
-    def fetch(self, area, time_start=None, time_end=None, variables=None):
+    def fetch(self, area, time_start=None, time_end=None, variables=None, time_res=None):
         # raw data of the source: the variables of the source from the fake data (same source names)
         calls.append((self.name, time_start, time_end, area.get_var_tuple()))
+        resolutions.add(time_res)
         ds = FakeWeatherGenerator(time_start, 8, timedelta(hours=3), area, coord_res=0.5).generate()
         return ds[list(variables)]
 
@@ -161,6 +163,7 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
 
     provider.load(['eastward_wind'])
     assert len(calls) == len(WEATHER_SOURCES)
+    assert resolutions == {timedelta(hours=3)}  # default time resolution
 
 
 def test_file_provider_without_mapping(tmp_path):
@@ -188,7 +191,7 @@ def test_download_provider_with_selected_weather_sources(tmp_path, monkeypatch):
                              coords={'time': times, 'lat': [51.0, 50.0], 'lon': [0.0, 1.0]})}
     calls = {}
 
-    def fetch(self, area, time_start=None, time_end=None, variables=None):
+    def fetch(self, area, time_start=None, time_end=None, variables=None, time_res=None):
         calls[self.name] = variables
         return raw[self.name]
 
@@ -209,7 +212,7 @@ def test_download_provider_combines_on_reference_grid(tmp_path, monkeypatch):
     """
     combined = {}
 
-    def fetch(self, area, time_start=None, time_end=None, variables=None):
+    def fetch(self, area, time_start=None, time_end=None, variables=None, time_res=None):
         return xr.Dataset()
 
     def combine_datasets(datasets, reference):
@@ -223,6 +226,16 @@ def test_download_provider_combines_on_reference_grid(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match='stop after combining'):
         provider.load(['surface_temperature'])
     assert combined == {'sources': ['gfs', 'cmems_physics'], 'reference': 'cmems_physics'}
+
+
+def test_download_provider_rejects_time_resolution_that_does_not_fit():
+    """Test that a time resolution that is not a multiple of the time step of a selected source is rejected."""
+    args = ('weather.nc', None, Map(50, 0, 51, 1), datetime(2025, 1, 1), datetime(2025, 1, 2))
+    DownloadProvider(*args, time_res=6)
+    with pytest.raises(WRTConfigError, match="not a multiple of the time step 3:00:00 of the source 'cmems_wave'"):
+        DownloadProvider(*args, time_res=4)
+    # without cmems_wave, the hourly and the GFS sources accept 4 h
+    DownloadProvider(*args, time_res=4, weather_sources=['gfs', 'cmems_current'])
 
 
 def test_download_provider_invalid_weather_sources():
@@ -271,6 +284,7 @@ def test_provider_from_config_download():
     assert (provider.weather_path, provider.depth_path) == (Path('weather.nc'), Path('depth.nc'))
     assert (provider.time_start, provider.time_end) == (datetime(2025, 1, 1, 9), datetime(2025, 1, 2, 12))
     assert provider.map_size.get_var_tuple() == (50, 51, 0, 1)
+    assert provider.time_res == timedelta(hours=3)  # DELTA_TIME_FORECAST
 
 
 def test_provider_from_config_file_and_synthetic():

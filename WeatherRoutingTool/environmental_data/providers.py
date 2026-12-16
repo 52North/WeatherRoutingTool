@@ -123,7 +123,9 @@ class DownloadProvider(EnvironmentalDataProvider):
 
     Weather data is downloaded from the selected weather sources (``downloads.WEATHER_SOURCES``) for the area widened
     by 1° and the time range from ``forecast_time_range``, and combined on the grid of the first selected source in
-    ``downloads.REFERENCE_SOURCES`` (``cmems_wave`` if selected). Depth data is downloaded from
+    ``downloads.REFERENCE_SOURCES`` (``cmems_wave`` if selected). The time step of every source is derived from
+    ``time_res`` and the time step of the source (e.g. every third time of hourly data for 3 h). Depth data is
+    downloaded from
     ``downloads.DEPTH_SOURCE`` for the same area. Downloaded files are written to the given paths together with their
     mapping and reused by later runs. Existing files are read like by ``FileProvider``.
 
@@ -140,16 +142,20 @@ class DownloadProvider(EnvironmentalDataProvider):
     :param weather_sources: weather sources and their variables (see ``downloads.select_sources``), e.g.
         ``['gfs', 'cmems_wave']`` or ``{'gfs': None, 'cmems_wave': ['VHM0']}``; None for all weather sources
     :type weather_sources: list, dict or None
+    :param time_res: time resolution of the weather data in hours (``DELTA_TIME_FORECAST``)
+    :type time_res: float
     :raises WRTEnvironmentalDataError: if no path is given, or a source or variable is unknown
+    :raises WRTConfigError: if the time resolution is not a multiple of the time step of a selected source
     """
     name = 'download'
 
     @classmethod
     def from_config(cls, settings, map_size, time_start, time_end, time_res):
-        return cls(settings.weather, settings.depth, map_size, time_start, time_end, **settings.options)
+        return cls(settings.weather, settings.depth, map_size, time_start, time_end, time_res=time_res,
+                   **settings.options)
 
     def __init__(self, weather_path=None, depth_path=None, map_size: Map = None, time_start: datetime = None,
-                 time_end: datetime = None, weather_sources=None):
+                 time_end: datetime = None, weather_sources=None, time_res: float = 3):
         if weather_path is None and depth_path is None:
             raise WRTEnvironmentalDataError("The download provider needs at least one file path")
         self.weather_path = Path(weather_path) if weather_path is not None else None
@@ -158,6 +164,9 @@ class DownloadProvider(EnvironmentalDataProvider):
         self.time_start = time_start
         self.time_end = time_end
         self.weather_sources = select_sources(weather_sources)
+        self.time_res = timedelta(hours=time_res)
+        for name in self.weather_sources:
+            get_source(name).time_step(self.time_res)  # check early that the time resolution fits every source
         self._file_provider = None
 
     def _parts(self):
@@ -195,6 +204,10 @@ class DownloadProvider(EnvironmentalDataProvider):
         variables = list(variables)
         self._check_available(variables)
         for path, mapping, is_weather in self._parts():
+            # FIXME: an existing file is reused without checking its time resolution: a weather file downloaded with
+            #  a coarser DELTA_TIME_FORECAST passes the coverage check (the time range fits) but has fewer time steps
+            #  than the run expects. The time resolution (and the selected sources) should be recorded in the file
+            #  and checked here.
             if path.exists() or not any(mapping.source_name(name) is not None for name in variables):
                 continue
             if is_weather:
@@ -211,7 +224,7 @@ class DownloadProvider(EnvironmentalDataProvider):
     def _download_weather(self, path, mapping):
         logger.info(form.get_log_step('Automatic download of weather data.', 0))
         area = self._download_area()
-        datasets = {name: get_source(name).fetch(area, self.time_start, self.time_end, variables)
+        datasets = {name: get_source(name).fetch(area, self.time_start, self.time_end, variables, self.time_res)
                     for name, variables in self.weather_sources.items()}
         ds = combine_datasets(datasets, reference_source(datasets))
         logger.info(form.get_log_step(f'Writing weather data to file {path}', 1))
