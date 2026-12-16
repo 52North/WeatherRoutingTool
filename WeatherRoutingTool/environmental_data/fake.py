@@ -10,7 +10,7 @@ import numpy as np
 import xarray as xr
 
 from WeatherRoutingTool.utils.errors import WRTAPIError
-from WeatherRoutingTool.environmental_data.combinator import WeatherCombinator
+from WeatherRoutingTool.environmental_data.downloads import sources_mapping
 from WeatherRoutingTool.environmental_data.utils import get_theta_from_uv, get_u, get_v
 
 logger = logging.getLogger('WRT.weather')
@@ -20,8 +20,9 @@ class FakeWeatherGenerator:
     """
     Generator of synthetic weather data for testing.
 
-    All variables of the providers of ``WeatherCombinator`` are set to constant values on a regular grid that covers
-    the map size. Optionally, a Gaussian disturbance in space and time is added to the wind and wave height.
+    All variables of the weather sources of the download provider (``downloads.WEATHER_SOURCES``) are set to constant
+    values on a regular grid that covers the map size. Optionally, a Gaussian disturbance in space and time is added
+    to the wind and wave height.
 
     :param time_start: first time step of the data
     :type time_start: datetime.datetime
@@ -500,11 +501,12 @@ class FakeWeatherGenerator:
         """
         Return the mapping of the synthetic data to the canonical variables.
 
-        The synthetic data uses the source names of the combined data of all providers of ``WeatherCombinator``.
+        The synthetic data uses the source names of the combined data of all weather sources
+        (``downloads.WEATHER_SOURCES``).
 
         :rtype: WeatherRoutingTool.environmental_data.mapping.SourceMapping
         """
-        return WeatherCombinator.mapping()
+        return sources_mapping()
 
     @staticmethod
     def write_reduced_data(ds, filepath):

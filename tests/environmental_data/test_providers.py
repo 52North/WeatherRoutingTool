@@ -10,6 +10,7 @@ import pytest
 import xarray as xr
 
 import WeatherRoutingTool.environmental_data.providers as providers_module
+from WeatherRoutingTool.environmental_data.downloads import SOURCES, WEATHER_SOURCES, DownloadSource
 import WeatherRoutingTool.utils.plugins as plugins_module
 from WeatherRoutingTool.environmental_data.fake import FakeWeatherGenerator
 from WeatherRoutingTool.environmental_data.files import open_environmental_file
@@ -137,12 +138,13 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
     """
     calls = []
 
-    def combine(self, time_start, time_end, map_size, providers=None):
-        # raw data in the format of the combined downloads (same source names as the fake data)
-        calls.append((time_start, time_end, map_size.get_var_tuple()))
-        return FakeWeatherGenerator(time_start, 8, timedelta(hours=3), map_size, coord_res=0.5).generate()
+    def fetch(self, area, time_start=None, time_end=None, variables=None):
+        # raw data of the source: the variables of the source from the fake data (same source names)
+        calls.append((self.name, time_start, time_end, area.get_var_tuple()))
+        ds = FakeWeatherGenerator(time_start, 8, timedelta(hours=3), area, coord_res=0.5).generate()
+        return ds[list(variables)]
 
-    monkeypatch.setattr(providers_module.WeatherCombinator, 'combine', combine)
+    monkeypatch.setattr(DownloadSource, 'fetch', fetch)
     path = tmp_path / 'weather.nc'
     start, end = datetime(2025, 1, 1), datetime(2025, 1, 2)
     provider = DownloadProvider(weather_path=path, map_size=Map(54, 13, 55, 14), time_start=start, time_end=end)
@@ -152,13 +154,13 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
     assert provider.coverage('eastward_wind') == Coverage(53, 56, 12, 15, start, end)
 
     loaded = provider.load(['eastward_wind'])
-    assert calls == [(start, end, (53, 56, 12, 15))]
+    assert calls == [(name, start, end, (53, 56, 12, 15)) for name in WEATHER_SOURCES]
     assert path.exists() and mapping_path_for_file(path).exists()
     assert list(loaded[0].data_vars) == ['eastward_wind']
     assert 'sea_surface_wave_significant_height' in open_environmental_file(path).data_vars
 
     provider.load(['eastward_wind'])
-    assert len(calls) == 1
+    assert len(calls) == len(WEATHER_SOURCES)
 
 
 def test_file_provider_without_mapping(tmp_path):
@@ -177,25 +179,79 @@ def test_download_provider_with_selected_weather_sources(tmp_path, monkeypatch):
     catalogue units.
     """
     times = pd.date_range('2025-01-01', periods=3, freq='3h')
-    raw = xr.Dataset({'VHM0': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 2.0), {'units': 'm'}),
-                      'Temperature_surface': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 280.0),
-                                              {'units': 'K'})},
-                     coords={'time': times, 'latitude': [50.0, 51.0], 'longitude': [0.0, 1.0]})
+    coords = {'time': times, 'latitude': [50.0, 51.0], 'longitude': [0.0, 1.0]}
+    raw = {'cmems_wave': xr.Dataset({'VHM0': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 2.0),
+                                              {'units': 'm'})}, coords=coords),
+           # GFS-like coordinates: descending latitudes, short names
+           'gfs': xr.Dataset({'Temperature_surface': (['time', 'lat', 'lon'], np.full((3, 2, 2), 280.0),
+                                                      {'units': 'K'})},
+                             coords={'time': times, 'lat': [51.0, 50.0], 'lon': [0.0, 1.0]})}
     calls = {}
 
-    def combine(self, time_start, time_end, map_size, providers=None):
-        calls['providers'] = providers
-        return raw
+    def fetch(self, area, time_start=None, time_end=None, variables=None):
+        calls[self.name] = variables
+        return raw[self.name]
 
-    monkeypatch.setattr(providers_module.WeatherCombinator, 'combine', combine)
-    sources = {'cmems_wave': None, 'gfs': None}
+    monkeypatch.setattr(DownloadSource, 'fetch', fetch)
     provider = DownloadProvider(tmp_path / 'weather.nc', None, Map(50, 0, 51, 1), datetime(2025, 1, 1),
-                                datetime(2025, 1, 1, 6), weather_providers=sources)
+                                datetime(2025, 1, 1, 6), weather_sources={'cmems_wave': ['VHM0'], 'gfs': None})
     assert 'sea_water_temperature' not in provider.available_variables()  # cmems_physics not selected
 
     loaded, = provider.load(['sea_surface_wave_significant_height', 'surface_temperature'])
-    assert calls['providers'] == sources
+    assert calls == {'cmems_wave': ['VHM0'], 'gfs': list(SOURCES['gfs'].default_variables())}
     assert float(loaded['surface_temperature'].mean()) == pytest.approx(280.0 - 273.15, abs=1e-4)
+
+
+def test_download_provider_combines_on_reference_grid(tmp_path, monkeypatch):
+    """
+    Test that the weather data is combined on the grid of the reference source by priority, not of the first source of
+    the selection.
+    """
+    combined = {}
+
+    def fetch(self, area, time_start=None, time_end=None, variables=None):
+        return xr.Dataset()
+
+    def combine_datasets(datasets, reference):
+        combined['sources'], combined['reference'] = list(datasets), reference
+        raise RuntimeError('stop after combining')
+
+    monkeypatch.setattr(DownloadSource, 'fetch', fetch)
+    monkeypatch.setattr(providers_module, 'combine_datasets', combine_datasets)
+    provider = DownloadProvider(tmp_path / 'weather.nc', None, Map(50, 0, 51, 1), datetime(2025, 1, 1),
+                                datetime(2025, 1, 1, 6), weather_sources=['gfs', 'cmems_physics'])
+    with pytest.raises(RuntimeError, match='stop after combining'):
+        provider.load(['surface_temperature'])
+    assert combined == {'sources': ['gfs', 'cmems_physics'], 'reference': 'cmems_physics'}
+
+
+def test_download_provider_invalid_weather_sources():
+    """Test that unknown or wrong sources and unknown variables are rejected when the provider is created."""
+    args = ('weather.nc', None, Map(50, 0, 51, 1), datetime(2025, 1, 1), datetime(2025, 1, 1, 6))
+    for sources, match in ((['unknown'], 'Unknown download source'), (['etopo'], 'cannot be used here'),
+                           ({'cmems_wave': ['not_a_variable']}, 'not available from source'),
+                           ([], 'No download source')):
+        with pytest.raises(WRTEnvironmentalDataError, match=match):
+            DownloadProvider(*args, weather_sources=sources)
+
+
+def test_download_provider_downloads_depth(tmp_path, monkeypatch):
+    """Test that the depth file is downloaded from the depth source for the widened area and written with its
+    mapping."""
+    calls = []
+
+    def save_to_file(self, path, area, time_start=None, time_end=None, variables=None):
+        calls.append((self.name, area.get_var_tuple()))
+        xr.Dataset({'z': (['lat', 'lon'], np.full((2, 2), -50.0))},
+                   coords={'lat': [53.0, 56.0], 'lon': [12.0, 15.0]}).to_netcdf(path)
+
+    monkeypatch.setattr(DownloadSource, 'save_to_file', save_to_file)
+    path = tmp_path / 'depth.nc'
+    provider = DownloadProvider(None, path, Map(54, 13, 55, 14))
+    loaded, = provider.load(['sea_floor_depth'])
+    assert calls == [('etopo', (53, 56, 12, 15))]
+    assert mapping_path_for_file(path).exists()
+    assert float(loaded['sea_floor_depth'].mean()) == pytest.approx(50.0)
 
 
 class _Config:

@@ -1,0 +1,253 @@
+"""
+Sources of environmental data that are downloaded with the maridatadownloader.
+
+A ``DownloadSource`` describes how the WRT requests one dataset of a maridatadownloader downloader: the downloader and
+its arguments, the credentials, the subset (level selection, time buffer and step) and the variables. Every source has
+a built-in mapping with the same name (``environmental_data/mappings``), which converts its data to the canonical
+variables. Downloading works the same way for every source, so a new source needs only a ``DownloadSource`` and a
+mapping, no new code.
+
+The facts about the sources (dataset ids, time grids, credentials) should move to maridatadownloader later.
+"""
+import logging
+import os
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Iterable, Mapping, Optional
+
+import xarray as xr
+
+import WeatherRoutingTool.utils.formatting as form
+from WeatherRoutingTool.environmental_data.mapping import SourceMapping, builtin_mapping, merge_mappings
+from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
+from WeatherRoutingTool.utils.maps import Map
+
+logger = logging.getLogger('WRT.environmental_data')
+
+#: credentials of the CMEMS downloader: constructor argument → environment variable
+CMEMS_CREDENTIALS = {'username': 'CMEMS_USERNAME', 'password': 'CMEMS_PASSWORD'}
+
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
+
+
+@dataclass(frozen=True)
+class DownloadSource:
+    """
+    One dataset of a maridatadownloader downloader, as requested by the WRT.
+
+    :param name: name of the source; also the name of its built-in mapping
+    :param downloader: name of the downloader in the maridatadownloader registry, e.g. ``'cmems'``
+    :param downloader_kwargs: further arguments of the downloader, e.g. the CMEMS ``dataset_id``
+    :param credentials: arguments of the downloader that are read from environment variables (argument → variable)
+    :param variables: source variables that are requested by default; None for all variables of the mapping
+    :param extra: additional subset dimensions, e.g. the level ``{'height_above_ground': 10}``
+    :param time_buffer: widening (before, after) of the requested time range, e.g. for time grids with an offset
+    :param time_step: step of the requested time slice (every n-th time of the source); None for every time
+    :param static: True if the data has no time dimension (e.g. depth data)
+    """
+    name: str
+    downloader: str
+    downloader_kwargs: Mapping = field(default_factory=dict)
+    credentials: Mapping[str, str] = field(default_factory=dict)
+    variables: Optional[tuple[str, ...]] = None
+    extra: Mapping = field(default_factory=dict)
+    time_buffer: tuple[timedelta, timedelta] = (timedelta(0), timedelta(0))
+    time_step: Optional[int] = None
+    static: bool = False
+
+    def mapping(self) -> SourceMapping:
+        """Return the built-in mapping of the source."""
+        return builtin_mapping(self.name)
+
+    def default_variables(self) -> tuple[str, ...]:
+        """Return the source variables that are requested by default."""
+        return self.variables if self.variables is not None else tuple(self.mapping().variables)
+
+    def check_variables(self, variables: Iterable[str]) -> list[str]:
+        """
+        Check that the source offers the given source variables.
+
+        :raises WRTEnvironmentalDataError: if a variable is not part of the mapping of the source
+        """
+        variables = list(variables)
+        unknown = sorted(set(variables) - set(self.mapping().variables))
+        if unknown:
+            raise WRTEnvironmentalDataError(f"Variables {unknown} are not available from source '{self.name}'")
+        return variables
+
+    def subset(self, area: Map, time_start: Optional[datetime] = None, time_end: Optional[datetime] = None):
+        """
+        Build the maridatadownloader subset of a request.
+
+        :param area: requested area
+        :type area: WeatherRoutingTool.utils.maps.Map
+        :param time_start: start of the requested time range (ignored for static sources)
+        :type time_start: datetime.datetime or None
+        :param time_end: end of the requested time range (ignored for static sources)
+        :type time_end: datetime.datetime or None
+        :rtype: maridatadownloader.BoxSubset
+        """
+        from maridatadownloader import BoxSubset
+
+        kwargs = {'latitude': slice(area.lat1, area.lat2), 'longitude': slice(area.lon1, area.lon2)}
+        if not self.static:
+            if time_start is None or time_end is None:
+                raise WRTEnvironmentalDataError(f"Source '{self.name}' needs a time range")
+            before, after = self.time_buffer
+            kwargs['time'] = slice((time_start - before).strftime(TIME_FORMAT),
+                                   (time_end + after).strftime(TIME_FORMAT), self.time_step)
+        if self.extra:
+            kwargs['extra'] = dict(self.extra)
+        return BoxSubset(**kwargs)
+
+    def open_downloader(self):
+        """Create the downloader with its arguments and the credentials from the environment."""
+        from maridatadownloader import get_downloader
+
+        kwargs = dict(self.downloader_kwargs)
+        kwargs.update({arg: os.getenv(env) for arg, env in self.credentials.items()})
+        return get_downloader(self.downloader, **kwargs)
+
+    def fetch(self, area: Map, time_start: Optional[datetime] = None, time_end: Optional[datetime] = None,
+              variables: Optional[Iterable[str]] = None) -> xr.Dataset:
+        """
+        Download the data of the source.
+
+        :param area: requested area
+        :param time_start: start of the requested time range (not needed for static sources)
+        :param time_end: end of the requested time range (not needed for static sources)
+        :param variables: source variables; None for the default variables
+        :return: data with the names and units of the source
+        :rtype: xarray.Dataset
+        """
+        variables = self.check_variables(variables) if variables is not None else list(self.default_variables())
+        logger.info(form.get_log_step(f"Downloading '{self.name}' ({self._label()})", 1))
+        return self.open_downloader().get_xarray_dataset(parameters=variables,
+                                                         subset=self.subset(area, time_start, time_end))
+
+    def save_to_file(self, path, area: Map, time_start: Optional[datetime] = None,
+                     time_end: Optional[datetime] = None, variables: Optional[Iterable[str]] = None):
+        """
+        Download the data of the source directly to a netCDF file, without loading it into memory.
+
+        The mapping is not written; see ``write_mapping``.
+
+        :param path: path of the netCDF file
+        :param area: requested area
+        :param time_start: start of the requested time range (not needed for static sources)
+        :param time_end: end of the requested time range (not needed for static sources)
+        :param variables: source variables; None for all variables of the downloader
+        """
+        if variables is not None:
+            variables = self.check_variables(variables)
+        logger.info(form.get_log_step(f"Downloading '{self.name}' ({self._label()}) to {path}", 1))
+        self.open_downloader().save_to_file(path, parameters=variables,
+                                            subset=self.subset(area, time_start, time_end))
+
+    def _label(self) -> str:
+        return self.downloader_kwargs.get('dataset_id', self.downloader)
+
+
+#: built-in sources by name
+SOURCES: dict[str, DownloadSource] = {source.name: source for source in (
+    DownloadSource('gfs', 'gfs',
+                   variables=('Temperature_surface', 'u-component_of_wind_height_above_ground',
+                              'v-component_of_wind_height_above_ground', 'Pressure_reduced_to_MSL_msl'),
+                   extra={'height_above_ground': 10}),
+    DownloadSource('cmems_wave', 'cmems', {'dataset_id': 'cmems_mod_glo_wav_anfc_0.083deg_PT3H-i'},
+                   credentials=CMEMS_CREDENTIALS, variables=('VMDR', 'VHM0', 'VTPK')),
+    # hourly means at :30; every third time is requested (3-hourly data)
+    DownloadSource('cmems_physics', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_0.083deg_PT1H-m'},
+                   credentials=CMEMS_CREDENTIALS, variables=('thetao', 'so'),
+                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), time_step=3),
+    DownloadSource('cmems_current', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_merged-uv_PT1H-i'},
+                   credentials=CMEMS_CREDENTIALS, variables=('utotal', 'vtotal'),
+                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), time_step=3),
+    DownloadSource('etopo', 'etopo', {'chunks': {'latitude': '100MB', 'longitude': '100MB'}}, static=True),
+)}
+
+#: sources of the weather file of the download provider, in this order
+WEATHER_SOURCES = ('gfs', 'cmems_wave', 'cmems_physics', 'cmems_current')
+#: source of the depth file of the download provider
+DEPTH_SOURCE = 'etopo'
+#: priority of the weather sources whose grid is used for the combined weather data: the first selected one is used.
+#: Fine grids with full-hour time stamps come first: cmems_wave (1/12°, 3 h), cmems_current (1/12°, hourly, every
+#: third time requested), cmems_physics (1/12°, hourly means at :30), gfs (0.25°).
+REFERENCE_SOURCES = ('cmems_wave', 'cmems_current', 'cmems_physics', 'gfs')
+
+
+def get_source(name: str) -> DownloadSource:
+    """
+    Return a built-in source.
+
+    :raises WRTEnvironmentalDataError: if the source is unknown
+    """
+    try:
+        return SOURCES[name]
+    except KeyError:
+        raise WRTEnvironmentalDataError(f"Unknown download source '{name}', must be one of {list(SOURCES)}")
+
+
+def select_sources(selection=None, allowed: Iterable[str] = WEATHER_SOURCES) -> dict[str, list[str]]:
+    """
+    Resolve a selection of sources and their variables.
+
+    :param selection: names of sources (list), or names mapped to lists of source variables or to None for the
+        default variables (dict), e.g. ``{'gfs': None, 'cmems_wave': ['VHM0']}``; None for all ``allowed`` sources
+    :type selection: list, dict or None
+    :param allowed: names of the sources that may be selected
+    :type allowed: iterable of str
+    :return: source variables keyed by source name
+    :rtype: dict[str, list[str]]
+    :raises WRTEnvironmentalDataError: if a source is unknown or not allowed, a variable is not available, or the
+        selection is empty
+    """
+    allowed = list(allowed)
+    if selection is None:
+        selection = dict.fromkeys(allowed)
+    elif not isinstance(selection, Mapping):
+        selection = dict.fromkeys(selection)
+    if not selection:
+        raise WRTEnvironmentalDataError("No download source selected")
+
+    resolved = {}
+    for name, variables in selection.items():
+        source = get_source(name)
+        if name not in allowed:
+            raise WRTEnvironmentalDataError(f"Source '{name}' cannot be used here, must be one of {allowed}")
+        resolved[name] = (source.check_variables(variables) if variables is not None
+                          else list(source.default_variables()))
+    return resolved
+
+
+def reference_source(names: Iterable[str]) -> str:
+    """
+    Return the source whose grid is used to combine the data of several weather sources.
+
+    The first source of ``REFERENCE_SOURCES`` that is part of ``names`` is used, so the result does not depend on the
+    order of ``names``.
+
+    :param names: names of the selected weather sources
+    :type names: iterable of str
+    :rtype: str
+    :raises WRTEnvironmentalDataError: if none of the sources can be a reference
+    """
+    names = set(names)
+    for name in REFERENCE_SOURCES:
+        if name in names:
+            return name
+    raise WRTEnvironmentalDataError(f"None of the sources {sorted(names)} can be the reference grid, "
+                                    f"must be one of {list(REFERENCE_SOURCES)}")
+
+
+def sources_mapping(names: Optional[Iterable[str]] = None) -> SourceMapping:
+    """
+    Return the mapping of the combined data of several sources.
+
+    :param names: names of sources; None for all weather sources (``WEATHER_SOURCES``)
+    :type names: iterable of str or None
+    :rtype: SourceMapping
+    """
+    names = list(WEATHER_SOURCES if names is None else names)
+    return merge_mappings([get_source(name).mapping() for name in names],
+                          description=f"combined data of the sources {', '.join(names)}")

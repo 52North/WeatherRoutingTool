@@ -5,10 +5,13 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-import WeatherRoutingTool.environmental_data.combinator as combinator_module
-from WeatherRoutingTool.utils.errors import WRTAPIError
+import maridatadownloader
+from WeatherRoutingTool.environmental_data.combinator import combine_datasets, harmonise
+from WeatherRoutingTool.environmental_data.downloads import (REFERENCE_SOURCES, SOURCES, WEATHER_SOURCES,
+                                                             DownloadSource, reference_source, select_sources,
+                                                             sources_mapping)
+from WeatherRoutingTool.utils.errors import WRTAPIError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
-from WeatherRoutingTool.environmental_data import WeatherCombinator
 from WeatherRoutingTool.environmental_data.utils import get_theta_from_uv, get_u, get_v
 
 
@@ -37,7 +40,7 @@ def test_get_v(theta, windspeed, v_res):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# WeatherCombinator
+# combination of datasets
 # ---------------------------------------------------------------------------------------------------------------------
 @pytest.fixture
 def provider_datasets():
@@ -101,7 +104,7 @@ def test_combine_datasets_uses_reference_grid():
                                    lon_name='lon'),
     }
 
-    ds = WeatherCombinator().combine_datasets(datasets)
+    ds = combine_datasets(datasets, 'cmems_wave')
 
     np.testing.assert_array_equal(ds['latitude'], ref_lat)
     np.testing.assert_array_equal(ds['longitude'], ref_lon)
@@ -115,11 +118,11 @@ def test_combine_datasets_uses_reference_grid():
 
 def test_combine_datasets_missing_reference(provider_datasets):
     """
-    Test whether missing reference provider raises WRTAPIError
+    Test whether missing reference source raises WRTAPIError
     """
     del provider_datasets['cmems_wave']
     with pytest.raises(WRTAPIError):
-        WeatherCombinator().combine_datasets(provider_datasets)
+        combine_datasets(provider_datasets, 'cmems_wave')
 
 
 def test_harmonise_converts_coordinates(provider_datasets):
@@ -131,7 +134,7 @@ def test_harmonise_converts_coordinates(provider_datasets):
       - longitudes in range [-180°, 180°]
       - decending latitudes -> ascending latitudes
     """
-    ds = WeatherCombinator._harmonise(provider_datasets['gfs'])
+    ds = harmonise(provider_datasets['gfs'])
 
     assert 'latitude' in ds.coords and 'longitude' in ds.coords
     np.testing.assert_array_equal(ds['longitude'], [-1.0, 0.0, 1.0, 2.0])
@@ -145,91 +148,118 @@ def test_harmonise_applies_scaling():
     ds = make_dataset('VHM0', 100, np.array([50.0, 51.0]), np.array([0.0, 1.0]),
                       pd.date_range('2025-01-01', periods=2, freq='3h'))
     ds['VHM0'].attrs['scale_factor'] = 0.01
-    ds = WeatherCombinator._harmonise(ds)
+    ds = harmonise(ds)
 
     assert float(ds['VHM0'].mean()) == pytest.approx(1.0)
 
 
-def test_resolve_providers_selects_variables():
-    specs = WeatherCombinator()._resolve_providers({'cmems_wave': ['VHM0'], 'gfs': None})
-
-    assert specs['cmems_wave']['variables'] == ['VHM0']
-    assert specs['gfs']['variables'] == WeatherCombinator.PROVIDERS['gfs']['variables']
-    # class-level definitions stay untouched
-    assert WeatherCombinator.PROVIDERS['cmems_wave']['variables'] == ['VMDR', 'VHM0', 'VTPK']
-
-
-@pytest.mark.parametrize("providers", [{'unknown': None}, {'cmems_wave': ['not_a_variable']}, {'gfs': None}])
-def test_resolve_providers_invalid(providers):
-    with pytest.raises(WRTAPIError):
-        WeatherCombinator()._resolve_providers(providers)
+# ---------------------------------------------------------------------------------------------------------------------
+# download sources
+# ---------------------------------------------------------------------------------------------------------------------
+def test_select_sources():
+    """Test that a selection gives the variables of every source and leaves the source definitions untouched."""
+    selected = select_sources({'cmems_wave': ['VHM0'], 'gfs': None})
+    assert selected == {'cmems_wave': ['VHM0'], 'gfs': list(SOURCES['gfs'].variables)}
+    assert select_sources(['gfs']) == {'gfs': list(SOURCES['gfs'].variables)}
+    assert list(select_sources(None)) == list(WEATHER_SOURCES)
+    assert SOURCES['cmems_wave'].variables == ('VMDR', 'VHM0', 'VTPK')
 
 
-def test_build_subset_applies_buffer_and_extra(monkeypatch):
+@pytest.mark.parametrize("selection", [{'unknown': None}, {'cmems_wave': ['not_a_variable']}, ['etopo'], []])
+def test_select_sources_invalid(selection):
+    with pytest.raises(WRTEnvironmentalDataError):
+        select_sources(selection)
+
+
+@pytest.mark.parametrize("names,reference", [
+    (WEATHER_SOURCES, 'cmems_wave'),
+    (['gfs', 'cmems_physics'], 'cmems_physics'),
+    (['cmems_physics', 'gfs'], 'cmems_physics'),
+    (['gfs', 'cmems_physics', 'cmems_current'], 'cmems_current'),
+    (['gfs'], 'gfs'),
+])
+def test_reference_source_follows_priority(names, reference):
+    """Test that the reference grid is chosen by the fixed priority, independent of the order of the selection."""
+    assert reference_source(names) == reference
+
+
+def test_reference_source_covers_weather_sources():
+    """Test that every weather source can be the reference, and that a selection without one is rejected."""
+    assert set(REFERENCE_SOURCES) == set(WEATHER_SOURCES)
+    with pytest.raises(WRTEnvironmentalDataError, match='reference grid'):
+        reference_source(['etopo'])
+
+
+def test_subset_applies_buffer_and_extra(monkeypatch):
     """
-    Test wheather WeatherCombinator_build_subset correctly applies time buffers and fills the extra argument.
-
+    Test that the subset of a source applies the time buffer and step and fills the extra argument; static sources
+    have no time.
     """
     # capture the arguments instead of building a real BoxSubset
-    monkeypatch.setattr(combinator_module, 'BoxSubset', lambda **kwargs: kwargs)
+    monkeypatch.setattr(maridatadownloader, 'BoxSubset', lambda **kwargs: kwargs)
     start, end = datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 12)
     bbox = Map(50, 0, 52, 2)
 
-    subset_phys = WeatherCombinator._build_subset(WeatherCombinator.PROVIDERS['cmems_physics'], start, end, bbox)
+    subset_phys = SOURCES['cmems_physics'].subset(bbox, start, end)
     assert subset_phys['time'] == slice('2024-12-31T23:30:00', '2025-01-01T15:00:00', 3)
     assert subset_phys['latitude'] == slice(50, 52)
     assert 'extra' not in subset_phys
 
-    subset_gfs = WeatherCombinator._build_subset(WeatherCombinator.PROVIDERS['gfs'], start, end, bbox)
+    subset_gfs = SOURCES['gfs'].subset(bbox, start, end)
     assert subset_gfs['time'] == slice('2025-01-01T00:00:00', '2025-01-01T12:00:00', None)
     assert subset_gfs['extra'] == {'height_above_ground': 10}
 
+    subset_depth = SOURCES['etopo'].subset(bbox)
+    assert 'time' not in subset_depth
+    with pytest.raises(WRTEnvironmentalDataError, match='needs a time range'):
+        SOURCES['gfs'].subset(bbox)
 
-def test_combine_downloads_all_providers(monkeypatch, provider_datasets):
+
+def test_fetch_uses_downloader(monkeypatch):
     """
-      Test whether:
-        - WeatherCombinator.combine calls the function 'WeatherCombinator._fetch' only once for every provider
-        - all requested parameters are added to the final dataset
-
+    Test that a source creates its downloader with its arguments and the credentials from the environment, and
+    requests the given variables with its subset.
     """
-    provider_datasets['cmems_current'] = make_dataset('utotal', 0.5, np.arange(50, 52.01, 0.25),
-                                                      np.arange(0, 2.01, 0.25),
-                                                      pd.date_range('2025-01-01', periods=7, freq='1h'))
-    requested = []
+    created = {}
 
-    def fake_fetch(self, spec, time_start, time_end, bbox):
-        """
-        Add provider name to requested, if function is called with corresponding specification.
-        Returns provider specification.
+    class FakeDownloader:
+        def get_xarray_dataset(self, parameters, subset):
+            created['parameters'] = parameters
+            created['subset'] = subset
+            return xr.Dataset()
 
-        :param spec: provider definition/specification
-        :type spec: dict
-        :param time_start: start time
-        :type time_start: pd.Timestamp
-        :param time_end: end time
-        :type time_end: pd.Timestamp
-        :param bbox: map
-        :type bbox: Map
-        :return: provider specification for provider with 'name'
-        """
-        name = next(n for n, s in WeatherCombinator.PROVIDERS.items() if s['downloader'] == spec['downloader']
-                    and s.get('dataset_id') == spec.get('dataset_id'))
-        requested.append(name)
-        return provider_datasets[name]
+    def get_downloader(name, **kwargs):
+        created['name'], created['kwargs'] = name, kwargs
+        return FakeDownloader()
 
-    monkeypatch.setattr(WeatherCombinator, '_fetch', fake_fetch)
-    ds = WeatherCombinator().combine(datetime(2025, 1, 1), datetime(2025, 1, 1, 6), Map(50, 0, 52, 2))
+    monkeypatch.setattr(maridatadownloader, 'get_downloader', get_downloader)
+    monkeypatch.setattr(maridatadownloader, 'BoxSubset', lambda **kwargs: kwargs)
+    monkeypatch.setenv('CMEMS_USERNAME', 'user')
+    monkeypatch.setenv('CMEMS_PASSWORD', 'secret')
 
-    assert sorted(requested) == sorted(WeatherCombinator.PROVIDERS)
-    assert {'VHM0', 'thetao', 'utotal', 'Temperature_surface'} <= set(ds.data_vars)
+    SOURCES['cmems_wave'].fetch(Map(50, 0, 52, 2), datetime(2025, 1, 1), datetime(2025, 1, 1, 6), ['VHM0'])
+    assert created['name'] == 'cmems'
+    assert created['kwargs'] == {'dataset_id': 'cmems_mod_glo_wav_anfc_0.083deg_PT3H-i', 'username': 'user',
+                                 'password': 'secret'}
+    assert created['parameters'] == ['VHM0']
+    assert created['subset']['latitude'] == slice(50, 52)
+
+    SOURCES['gfs'].fetch(Map(50, 0, 52, 2), datetime(2025, 1, 1), datetime(2025, 1, 1, 6))
+    assert (created['name'], created['kwargs']) == ('gfs', {})
+    assert created['parameters'] == list(SOURCES['gfs'].variables)
 
 
-def test_combinator_mapping():
+def test_sources_match_their_mappings():
     """
-    Test that every provider of the combinator has a built-in mapping with the same name.
+    Test that every source has a built-in mapping with the same name whose downloader and dataset id agree with the
+    source, and that its default variables are part of the mapping.
     """
-    mapping = WeatherCombinator.mapping()
-    for name, spec in WeatherCombinator.PROVIDERS.items():
-        provider_mapping = WeatherCombinator.mapping([name])
-        assert set(spec['variables']) <= set(provider_mapping.variables), name
-        assert set(provider_mapping.variables) <= set(mapping.variables)
+    combined = sources_mapping()
+    for name, source in SOURCES.items():
+        mapping = source.mapping()
+        assert isinstance(source, DownloadSource)
+        assert mapping.source == source.downloader, name
+        assert mapping.dataset_id == source.downloader_kwargs.get('dataset_id'), name
+        assert set(source.default_variables()) <= set(mapping.variables), name
+        if name in WEATHER_SOURCES:
+            assert set(mapping.variables) <= set(combined.variables), name

@@ -45,7 +45,7 @@ Weather handling classes for different data sources and processing (environmenta
    WeatherRoutingTool.environmental_data.interface
    WeatherRoutingTool.environmental_data.providers
    WeatherRoutingTool.environmental_data.service
-   WeatherRoutingTool.environmental_data.combinator
+   WeatherRoutingTool.environmental_data.downloads
    WeatherRoutingTool.environmental_data.fake
    :top-classes: object
    :parts: 1

@@ -20,6 +20,14 @@ WeatherRoutingTool.environmental\_data.combinator module
    :undoc-members:
    :show-inheritance:
 
+WeatherRoutingTool.environmental\_data.downloads module
+-------------------------------------------------------
+
+.. automodule:: WeatherRoutingTool.environmental_data.downloads
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 WeatherRoutingTool.environmental\_data.environment\_along\_route module
 -----------------------------------------------------------------------
 

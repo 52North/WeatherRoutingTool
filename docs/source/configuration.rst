@@ -342,9 +342,15 @@ provider    ``file`` (read existing files), ``download`` (read the files and dow
             be registered as plugins (entry point group ``WeatherRoutingTool.environmental_data_providers``)
 weather     path to the weather file (optional)
 depth       path to the depth file (optional)
-options     further keyword arguments of the provider, e.g. ``weather_providers`` (``download``) or
+options     further keyword arguments of the provider, e.g. ``weather_sources`` (``download``) or
             ``var_dict``, ``coord_res`` and ``sea_floor_depth`` (``synthetic``)
 =========== =====================================================================================================
+
+The ``download`` provider downloads the weather data from the sources ``gfs``, ``cmems_wave``, ``cmems_physics`` and
+``cmems_current`` and combines them on the grid of ``cmems_wave``. The option ``weather_sources`` restricts the download
+to some of them, e.g. ``"options": {"weather_sources": ["gfs", "cmems_wave"]}``. If ``cmems_wave`` is not selected, the
+data is combined on the grid of the first selected source in the order ``cmems_current``, ``cmems_physics``, ``gfs``
+(independent of the order in ``weather_sources``).
 
 Unknown keys are rejected. The map, the time range and the time resolution are taken from ``DEFAULT_MAP``,
 ``DEPARTURE_TIME``, ``TIME_FORECAST`` and ``DELTA_TIME_FORECAST``. ``ENVIRONMENTAL_DATA`` is not needed for the algorithms
