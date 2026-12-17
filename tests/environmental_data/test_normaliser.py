@@ -65,13 +65,14 @@ def test_legacy_weather_file(data_dir):
 
 def test_legacy_depth_file(data_dir):
     """
-    Test that the ETOPO elevation 'z' (positive up) of the depth test file becomes 'sea_floor_depth' (positive down).
+    Test that the ETOPO elevation 'z' (positive up) of the depth test file becomes 'sea_floor_depth_below_geoid'
+    (positive down).
     """
     raw = xr.open_dataset(os.path.join(data_dir, 'tests_depth_data.nc'))
     ds = normalise(raw, builtin_mapping(LEGACY_MAPPING), CATALOGUE)
     _check_canonical(ds)
-    assert list(ds.data_vars) == ['sea_floor_depth']
-    np.testing.assert_array_equal(ds['sea_floor_depth'].values, -raw['z'].values)
+    assert list(ds.data_vars) == ['sea_floor_depth_below_geoid']
+    np.testing.assert_array_equal(ds['sea_floor_depth_below_geoid'].values, -raw['z'].values)
 
 
 def test_fake_weather():

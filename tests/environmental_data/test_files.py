@@ -111,16 +111,16 @@ def test_open_legacy_depth_file(data_dir, tmp_path):
     """
     path = shutil.copy(os.path.join(data_dir, 'tests_depth_data.nc'), tmp_path)  # without the mapping
     with pytest.warns(DeprecationWarning):
-        ds = open_environmental_file(path, ['sea_floor_depth'], lazy=False)
+        ds = open_environmental_file(path, ['sea_floor_depth_below_geoid'], lazy=False)
     raw = xr.open_dataset(path)
-    np.testing.assert_array_equal(ds['sea_floor_depth'].values, -raw['z'].values)
+    np.testing.assert_array_equal(ds['sea_floor_depth_below_geoid'].values, -raw['z'].values)
 
 
 @pytest.mark.parametrize('filename, variables', [
     ('tests_weather_data.nc', WEATHER_VARIABLES),
     ('reduced_testdata_weather.nc', WEATHER_VARIABLES),
-    ('tests_depth_data.nc', ['sea_floor_depth']),
-    ('reduced_testdata_depth.nc', ['sea_floor_depth']),
+    ('tests_depth_data.nc', ['sea_floor_depth_below_geoid']),
+    ('reduced_testdata_depth.nc', ['sea_floor_depth_below_geoid']),
 ])
 def test_test_data_has_mapping(data_dir, filename, variables):
     """

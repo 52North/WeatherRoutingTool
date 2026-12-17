@@ -107,33 +107,33 @@ def test_route_complete_environment(service, direct_power_ship_config):
     values of the consumption model are kept.
     """
     boat = ShipFactory.get_ship('direct_power_method', direct_power_ship_config, service)
-    service.request(['sea_floor_depth'], 'constraint WaterDepth')
+    service.request(['sea_floor_depth_below_geoid'], 'constraint WaterDepth')
     service.setup()
 
     environment = service.sample(boat.required_environment(), LATS, LONS, TIMES)
     route = _route(environment=environment)
     route.complete_environment(service)
-    assert set(route.environment_per_step.names()) == DIRECT_POWER_VARIABLES | {'sea_floor_depth'}
+    assert set(route.environment_per_step.names()) == DIRECT_POWER_VARIABLES | {'sea_floor_depth_below_geoid'}
     for name in DIRECT_POWER_VARIABLES:
         assert route.environment_per_step[name] is environment[name]
-    expected_depth = service.sample(['sea_floor_depth'], LATS, LONS)['sea_floor_depth']
-    np.testing.assert_array_equal(route.environment_per_step['sea_floor_depth'], expected_depth)
+    expected_depth = service.sample(['sea_floor_depth_below_geoid'], LATS, LONS)['sea_floor_depth_below_geoid']
+    np.testing.assert_array_equal(route.environment_per_step['sea_floor_depth_below_geoid'], expected_depth)
     assert set(environment.names()) == DIRECT_POWER_VARIABLES  # the table of the consumption model is unchanged
 
 
 def test_route_complete_empty_environment(service):
     """A route without environmental values (model without own variables) gets all variables of the run."""
-    service.request(['eastward_wind', 'sea_floor_depth'], 'test')
+    service.request(['eastward_wind', 'sea_floor_depth_below_geoid'], 'test')
     service.setup()
     route = _route()
     route.complete_environment(service)
-    assert set(route.environment_per_step.names()) == {'eastward_wind', 'sea_floor_depth'}
+    assert set(route.environment_per_step.names()) == {'eastward_wind', 'sea_floor_depth_below_geoid'}
     assert route.environment_per_step.shape == (2,)
 
 
 def test_route_complete_environment_checks_length(service):
     """Environmental values that do not have one value per step do not belong to the route."""
-    service.request(['eastward_wind', 'sea_floor_depth'], 'test')
+    service.request(['eastward_wind', 'sea_floor_depth_below_geoid'], 'test')
     service.setup()
     route = _route(environment=EnvironmentAlongRoute({'eastward_wind': np.ones(3) * u.m / u.s}))
     with pytest.raises(WRTInternalError, match=r"shape \(3,\), expected one value per step \(2,\)"):

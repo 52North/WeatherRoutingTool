@@ -301,7 +301,7 @@ those of the automatically downloaded data:
 - sea_water_salinity (CMEMS: so at 0.5 m)
 - air_pressure_at_mean_sea_level (GFS: Pressure_reduced_to_MSL_msl)
 - surface_temperature (GFS: Temperature_surface)
-- sea_floor_depth (water depth, positive below sea level; ETOPO: z, the elevation)
+- sea_floor_depth_below_geoid (water depth, positive below sea level; ETOPO: z, the elevation)
 
 Data files keep the names and units of their source. How the source variables translate to the canonical variables is
 described by a mapping file next to the data file: ``<name>.mapping.yaml`` for ``<name>.nc``. Every mapping entry states
@@ -399,7 +399,7 @@ The characteristics of the most optimal route(s) that has been/have been found b
   - message
   - model-specific outputs of consumption models from plugins
 
-- the environmental values along the route, with canonical names (based on CF standard names) and units from the variable catalogue (``WeatherRoutingTool/environmental_data/catalogue.yaml``), e.g. ``sea_surface_wave_significant_height`` (m), ``sea_surface_wave_from_direction`` (degree), ``eastward_wind`` (m/s) or ``sea_water_temperature`` (°C). All variables used by the routing run are written, i.e. those requested by the consumption model, the constraints (e.g. ``sea_floor_depth`` for the water depth constraint), the routing algorithm and the graphics.
+- the environmental values along the route, with canonical names (based on CF standard names) and units from the variable catalogue (``WeatherRoutingTool/environmental_data/catalogue.yaml``), e.g. ``sea_surface_wave_significant_height`` (m), ``sea_surface_wave_from_direction`` (degree), ``eastward_wind`` (m/s) or ``sea_water_temperature`` (°C). All variables used by the routing run are written, i.e. those requested by the consumption model, the constraints (e.g. ``sea_floor_depth_below_geoid`` for the water depth constraint), the routing algorithm and the graphics.
 
 Values are written as ``{"value": ..., "unit": ...}`` (units as astropy unit strings); missing values are null. Example:
 

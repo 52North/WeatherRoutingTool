@@ -216,7 +216,7 @@ def generate_basemap(
     Plotting standard map.
 
     :param map_coords: define map extend (min_lat, max_lat, min_lon, max_lon)
-    :param depth: canonical depth data with the variable ``sea_floor_depth`` (see ``WaterDepth``)
+    :param depth: canonical depth data with the variable ``sea_floor_depth_below_geoid`` (see ``WaterDepth``)
     :param start: start coordinate
     :param finish: destination coordinate
     :param title: optional figure title
@@ -264,8 +264,8 @@ def generate_basemap(
 
     if show_depth:
         level_diff = 10
-        depth['sea_floor_depth'].plot.contourf(ax=ax, levels=np.arange(level_diff, 101, level_diff), cmap='viridis_r',
-                                               transform=ccrs.PlateCarree())
+        depth['sea_floor_depth_below_geoid'].plot.contourf(ax=ax, levels=np.arange(level_diff, 101, level_diff),
+                                                           cmap='viridis_r', transform=ccrs.PlateCarree())
         # fig.colorbar(cp, ax=ax, shrink=0.7, label='Wassertiefe (m)', pad=0.1)
 
         fig.subplots_adjust(left=0.1, right=1.2, bottom=0, top=1, wspace=0, hspace=0)

@@ -89,10 +89,11 @@ sea_water_salinity:
   dims: [time, latitude, longitude]
   missing: nearest_valid
 
-# depth of the sea floor below mean sea level (positive below sea level, negative on land)
+# depth of the sea floor below the geoid (positive below sea level, negative on land); CF standard name, whose alias
+# is 'sea_floor_depth'
 # Depth data has a value everywhere (also on land), so NaN does not mean land: it only occurs for points outside the
 # depth grid (linear sampling) or for depth files without values on land (e.g. CMEMS 'deptho').
-sea_floor_depth:
+sea_floor_depth_below_geoid:
   alias: water_depth
   units: m
   dims: [latitude, longitude]

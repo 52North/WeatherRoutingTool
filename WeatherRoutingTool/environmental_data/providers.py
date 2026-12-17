@@ -328,7 +328,7 @@ class SyntheticProvider(EnvironmentalDataProvider):
         catalogue = variable_catalogue()
         variables = {entry.to for entry in FakeWeatherGenerator.mapping().variables.values() if entry.to in catalogue}
         if self.sea_floor_depth is not None:
-            variables.add('sea_floor_depth')
+            variables.add('sea_floor_depth_below_geoid')
         return variables
 
     def coverage(self, variable: str) -> Coverage:

@@ -529,7 +529,7 @@ class WaterDepth(NegativeContraint):
     """
     Constraint such that the boat can't cross over a minimal water depth
 
-    The depth is the canonical variable ``sea_floor_depth`` (in m, positive below sea level, see
+    The depth is the canonical variable ``sea_floor_depth_below_geoid`` (in m, positive below sea level, see
     ``environmental_data/catalogue.yaml``) of the ``EnvironmentalDataService``; it is requested when the constraint is
     created and interpolated bilinearly at the checked points. Points without depth (NaN) count as too shallow. Depth
     data has a value everywhere (also on land, as negative depth), so NaN does not mean land: it occurs for points
@@ -545,7 +545,7 @@ class WaterDepth(NegativeContraint):
     """
 
     #: name of the depth variable
-    DEPTH_VARIABLE = 'sea_floor_depth'
+    DEPTH_VARIABLE = 'sea_floor_depth_below_geoid'
 
     env: EnvironmentalDataService
     map_size: Map

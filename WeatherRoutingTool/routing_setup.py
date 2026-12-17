@@ -41,11 +41,11 @@ def setup_routing(config, ship_config, env: Optional[EnvironmentalDataService] =
     is called. An existing service can be passed (e.g. by the Isofuel patcher of the genetic algorithm) so that the
     data is loaded only once; if it is already set up, only variables that it has loaded can be requested.
 
-    The water depth constraint is created if the provider offers ``sea_floor_depth``, the time frame of the constraint
-    ``'in_time'`` if it offers time-dependent (weather) variables. If environmental data is used without the
-    constraints ``'on_map'`` or (for weather data) ``'in_time'``, a warning is logged: outside ``DEFAULT_MAP`` and
-    after the time range of the weather data, the sampled values are those of the border cells or of the last time
-    step.
+    The water depth constraint is created if the provider offers ``sea_floor_depth_below_geoid``, the time frame of
+    the constraint ``'in_time'`` if it offers time-dependent (weather) variables. If environmental data is used
+    without the constraints ``'on_map'`` or (for weather data) ``'in_time'``, a warning is logged: outside
+    ``DEFAULT_MAP`` and after the time range of the weather data, the sampled values are those of the border cells or
+    of the last time step.
 
     :param config: validated configuration
     :type config: WeatherRoutingTool.config.Config

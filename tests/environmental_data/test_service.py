@@ -20,6 +20,7 @@ DEPTH_FILE = os.path.join(DATA, 'reduced_testdata_depth.nc')
 
 WIND = ['eastward_wind', 'northward_wind']
 WAVES = ['sea_surface_wave_significant_height', 'sea_surface_wave_from_direction']
+DEPTH = 'sea_floor_depth_below_geoid'
 
 
 @pytest.fixture(scope='module')
@@ -44,11 +45,11 @@ def test_resolve_reports_missing_variables_with_requester():
     Test that every variable that is not available is named together with all modules that requested it.
     """
     provider = FileProvider(WEATHER_FILE)
-    requests = [VariableRequest('eastward_wind', 'ship'), VariableRequest('sea_floor_depth', 'constraint WaterDepth'),
-                VariableRequest('sea_floor_depth', 'graphics')]
+    requests = [VariableRequest('eastward_wind', 'ship'), VariableRequest(DEPTH, 'constraint WaterDepth'),
+                VariableRequest(DEPTH, 'graphics')]
     with pytest.raises(WRTEnvironmentalDataError) as error:
         resolve(requests, [provider])
-    assert "'sea_floor_depth' required by constraint WaterDepth, graphics" in str(error.value)
+    assert f"'{DEPTH}' required by constraint WaterDepth, graphics" in str(error.value)
     assert "'file'" in str(error.value)
     assert resolve(requests[:1], [provider]) == {'eastward_wind': provider}
 
@@ -57,7 +58,7 @@ def test_service_setup_loads_requested_variables_only(file_service):
     """
     Test that the requested variables (also by alias) are loaded once and that others cannot be queried.
     """
-    assert file_service.requested_variables == WIND + WAVES + ['sea_floor_depth']
+    assert file_service.requested_variables == WIND + WAVES + [DEPTH]
     assert file_service.is_set_up
     with pytest.raises(WRTEnvironmentalDataError, match='have not been requested'):
         file_service.field('surface_temperature')
@@ -111,8 +112,8 @@ def test_sample_keeps_shape_and_mixes_static_and_dynamic(file_service):
     env = file_service.sample(['eastward_wind'], lat.reshape(3, 4), lon.reshape(3, 4), time.reshape(3, 4))
     assert env['eastward_wind'].shape == (3, 4)
 
-    depth = file_service.sample(['sea_floor_depth'], [52.0, 51.5], [2.5, 2.1])
-    assert depth['sea_floor_depth'].shape == (2,)
+    depth = file_service.sample([DEPTH], [52.0, 51.5], [2.5, 2.1])
+    assert depth[DEPTH].shape == (2,)
     with pytest.raises(WRTEnvironmentalDataError, match='depend on time'):
         file_service.sample(['eastward_wind'], lat, lon)
 
@@ -125,9 +126,8 @@ def test_sample_linear_matches_xarray_interp(file_service):
     depth = open_environmental_file(DEPTH_FILE, lazy=False)
     lat = np.array([51.2, 52.33, 52.9, 60.0])
     lon = np.array([2.1, 2.77, 2.95, 2.5])
-    sampled = file_service.sample(['sea_floor_depth'], lat, lon, method='linear')['sea_floor_depth'].value
-    expected = depth['sea_floor_depth'].interp(latitude=xr.DataArray(lat, dims='p'),
-                                               longitude=xr.DataArray(lon, dims='p')).values
+    sampled = file_service.sample([DEPTH], lat, lon, method='linear')[DEPTH].value
+    expected = depth[DEPTH].interp(latitude=xr.DataArray(lat, dims='p'), longitude=xr.DataArray(lon, dims='p')).values
     np.testing.assert_allclose(sampled[:3], expected[:3], rtol=1e-6)
     assert np.isnan(sampled[3])
     depth.close()
@@ -147,9 +147,9 @@ def test_sample_linear_does_not_copy_the_data(file_service):
     Test that the interpolator of linear sampling uses the float32 data of the dataset instead of a float64 copy
     (which would double the memory of the grid), while the sampled values are float64.
     """
-    sampled = file_service.sample(['sea_floor_depth'], [52.33], [2.77], method='linear')['sea_floor_depth'].value
-    data = file_service._datasets['sea_floor_depth']['sea_floor_depth'].values
-    interpolator = file_service._interpolators['sea_floor_depth'][0]
+    sampled = file_service.sample([DEPTH], [52.33], [2.77], method='linear')[DEPTH].value
+    data = file_service._datasets[DEPTH][DEPTH].values
+    interpolator = file_service._interpolators[DEPTH][0]
     assert data.dtype == np.float32
     assert np.shares_memory(interpolator.values, data)
     assert sampled.dtype == np.float64
@@ -157,7 +157,7 @@ def test_sample_linear_does_not_copy_the_data(file_service):
 
 def test_sample_unknown_method(file_service):
     with pytest.raises(WRTEnvironmentalDataError, match="Unknown sampling method"):
-        file_service.sample(['sea_floor_depth'], [52.0], [2.5], method='cubic')
+        file_service.sample([DEPTH], [52.0], [2.5], method='cubic')
 
 
 def test_field_and_coverage(file_service):
@@ -169,11 +169,11 @@ def test_field_and_coverage(file_service):
     assert field.dims == ('latitude', 'longitude')
     assert field['time'].values == np.datetime64('2023-07-20T13')
     assert field.attrs['units'] == 'm / s'
-    assert file_service.field('water_depth').name == 'sea_floor_depth'
+    assert file_service.field('water_depth').name == DEPTH
 
     weather = file_service.coverage(WIND)
     assert weather.time_start == datetime(2023, 7, 20, 10)
-    depth = file_service.coverage(['sea_floor_depth'])
+    depth = file_service.coverage([DEPTH])
     assert depth.time_start is None
     assert file_service.coverage() == weather.intersection(depth)
 
@@ -184,14 +184,14 @@ def test_setup_checks_required_coverage():
     variables are only checked for the area. The error names the variables and their coverage.
     """
     provider = FileProvider(WEATHER_FILE, DEPTH_FILE)
-    weather, depth = provider.coverage('eastward_wind'), provider.coverage('sea_floor_depth')
+    weather, depth = provider.coverage('eastward_wind'), provider.coverage(DEPTH)
     area = weather.intersection(depth)
     inside = Coverage(area.lat_min + 0.1, area.lat_max - 0.1, area.lon_min + 0.1, area.lon_max - 0.1,
                       weather.time_start, weather.time_end)
 
     def service(required):
         result = EnvironmentalDataService(provider, required_coverage=required)
-        result.request(WIND + ['sea_floor_depth'], 'test')
+        result.request(WIND + [DEPTH], 'test')
         return result
 
     service(inside).setup()
@@ -201,12 +201,12 @@ def test_setup_checks_required_coverage():
     with pytest.raises(WRTEnvironmentalDataError, match="does not cover the area and time range") as excinfo:
         service(too_late).setup()
     assert f"eastward_wind, northward_wind only cover {weather}" in str(excinfo.value)
-    assert 'sea_floor_depth' not in str(excinfo.value)
+    assert DEPTH not in str(excinfo.value)
 
     too_large = Coverage(inside.lat_min, inside.lat_max + 10, inside.lon_min, inside.lon_max)
     with pytest.raises(WRTEnvironmentalDataError) as excinfo:
         service(too_large).setup()
-    assert 'eastward_wind' in str(excinfo.value) and 'sea_floor_depth' in str(excinfo.value)
+    assert 'eastward_wind' in str(excinfo.value) and DEPTH in str(excinfo.value)
 
 
 def test_service_with_synthetic_provider():
@@ -216,12 +216,12 @@ def test_service_with_synthetic_provider():
     provider = SyntheticProvider(Map(50, 0, 51, 1), datetime(2025, 1, 1), datetime(2025, 1, 2), coord_res=0.25,
                                  var_dict={'VHM0': 1.5}, sea_floor_depth=30)
     service = EnvironmentalDataService(provider)
-    service.request(['sea_surface_wave_significant_height', 'sea_floor_depth'], 'test')
+    service.request(['sea_surface_wave_significant_height', DEPTH], 'test')
     service.setup()
-    env = service.sample(['sea_surface_wave_significant_height', 'sea_floor_depth'], [50.3, 50.8], [0.2, 0.9],
+    env = service.sample(['sea_surface_wave_significant_height', DEPTH], [50.3, 50.8], [0.2, 0.9],
                          np.array(['2025-01-01T05', '2025-01-01T20'], dtype='datetime64[ns]'))
     assert env['sea_surface_wave_significant_height'].to_value(u.m) == pytest.approx([1.5, 1.5])
-    assert env['sea_floor_depth'].to_value(u.m) == pytest.approx([30, 30])
+    assert env[DEPTH].to_value(u.m) == pytest.approx([30, 30])
     assert service.coverage() == Coverage(50, 51, 0, 1, datetime(2025, 1, 1), datetime(2025, 1, 2))
 
 
@@ -344,7 +344,7 @@ def test_missing_policy_error_when_sampling():
 
 def test_missing_policy_nan_is_passed_on(file_service):
     """Test that the depth (missing-data policy 'nan') is NaN outside the data."""
-    depth = file_service.sample(['sea_floor_depth'], [60.0], [2.5], method='linear')['sea_floor_depth']
+    depth = file_service.sample([DEPTH], [60.0], [2.5], method='linear')[DEPTH]
     assert np.isnan(depth.value[0])
 
 

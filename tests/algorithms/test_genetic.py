@@ -63,7 +63,7 @@ def test_isofuelpatcher_uses_given_environmental_data(isofuel_single_route_confi
 
     provider = provider_from_config(isofuel_single_route_config)
     env = EnvironmentalDataService(provider)
-    env.request(['sea_floor_depth'], 'routing run')
+    env.request(['sea_floor_depth_below_geoid'], 'routing run')
     env.setup()
     monkeypatch.setattr(provider, 'load', fail)
 

@@ -44,7 +44,7 @@ def test_variable_request_canonicalises_alias():
     Test that a request by alias is stored with the canonical name.
     """
     request = VariableRequest('water_depth', 'test')
-    assert request.name == 'sea_floor_depth'
+    assert request.name == 'sea_floor_depth_below_geoid'
     assert request.requested_by == 'test'
 
 
@@ -91,13 +91,14 @@ def test_file_provider():
     Test that the file provider offers the variables of both files and loads exactly the requested ones.
     """
     provider = FileProvider(WEATHER_FILE, DEPTH_FILE)
-    assert {'sea_floor_depth', 'eastward_wind', 'sea_surface_wave_significant_height'} <= \
+    assert {'sea_floor_depth_below_geoid', 'eastward_wind', 'sea_surface_wave_significant_height'} <= \
         provider.available_variables()
-    assert provider.coverage('sea_floor_depth').time_start is None
+    assert provider.coverage('sea_floor_depth_below_geoid').time_start is None
     assert provider.coverage('eastward_wind').time_start == datetime(2023, 7, 20, 10)
 
-    loaded = provider.load(['eastward_wind', 'northward_wind', 'sea_floor_depth'])
-    assert [sorted(ds.data_vars) for ds in loaded] == [['eastward_wind', 'northward_wind'], ['sea_floor_depth']]
+    loaded = provider.load(['eastward_wind', 'northward_wind', 'sea_floor_depth_below_geoid'])
+    assert [sorted(ds.data_vars) for ds in loaded] == [['eastward_wind', 'northward_wind'],
+                                                       ['sea_floor_depth_below_geoid']]
     for ds in loaded:
         validate(ds, variable_catalogue())
         assert all(isinstance(ds[name].data, np.ndarray) for name in ds.data_vars)
@@ -112,7 +113,7 @@ def test_file_provider_errors():
     with pytest.raises(WRTEnvironmentalDataError, match='do not exist'):
         FileProvider('does_not_exist.nc')
     with pytest.raises(WRTEnvironmentalDataError, match="not available from provider 'file'"):
-        FileProvider(WEATHER_FILE).load(['sea_floor_depth'])
+        FileProvider(WEATHER_FILE).load(['sea_floor_depth_below_geoid'])
 
 
 def test_download_provider_reads_existing_files(tmp_path, monkeypatch):
@@ -126,9 +127,9 @@ def test_download_provider_reads_existing_files(tmp_path, monkeypatch):
     monkeypatch.setattr(DownloadProvider, '_download_depth', fail)
     provider = DownloadProvider(_copy_with_mapping(WEATHER_FILE, tmp_path), _copy_with_mapping(DEPTH_FILE, tmp_path),
                                 Map(54, 13, 55, 14), datetime(2023, 7, 20, 10), datetime(2023, 7, 21, 13))
-    assert 'sea_floor_depth' in provider.available_variables()
-    loaded = provider.load(['sea_floor_depth', 'eastward_wind'])
-    assert sorted(name for ds in loaded for name in ds.data_vars) == ['eastward_wind', 'sea_floor_depth']
+    assert 'sea_floor_depth_below_geoid' in provider.available_variables()
+    loaded = provider.load(['sea_floor_depth_below_geoid', 'eastward_wind'])
+    assert sorted(name for ds in loaded for name in ds.data_vars) == ['eastward_wind', 'sea_floor_depth_below_geoid']
 
 
 def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
@@ -152,7 +153,7 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
     provider = DownloadProvider(weather_path=path, map_size=Map(54, 13, 55, 14), time_start=start, time_end=end)
 
     assert 'eastward_wind' in provider.available_variables()
-    assert 'sea_floor_depth' not in provider.available_variables()
+    assert 'sea_floor_depth_below_geoid' not in provider.available_variables()
     assert provider.coverage('eastward_wind') == Coverage(53, 56, 12, 15, start, end)
 
     loaded = provider.load(['eastward_wind'])
@@ -261,10 +262,10 @@ def test_download_provider_downloads_depth(tmp_path, monkeypatch):
     monkeypatch.setattr(DownloadSource, 'save_to_file', save_to_file)
     path = tmp_path / 'depth.nc'
     provider = DownloadProvider(None, path, Map(54, 13, 55, 14))
-    loaded, = provider.load(['sea_floor_depth'])
+    loaded, = provider.load(['sea_floor_depth_below_geoid'])
     assert calls == [('etopo', (53, 56, 12, 15))]
     assert mapping_path_for_file(path).exists()
-    assert float(loaded['sea_floor_depth'].mean()) == pytest.approx(50.0)
+    assert float(loaded['sea_floor_depth_below_geoid'].mean()) == pytest.approx(50.0)
 
 
 class _Config:
@@ -293,7 +294,7 @@ def test_provider_from_config_file_and_synthetic():
     config.ENVIRONMENTAL_DATA = EnvironmentalDataConfig(provider='file', weather=WEATHER_FILE)
     provider = provider_from_config(config)
     assert isinstance(provider, FileProvider)
-    assert 'sea_floor_depth' not in provider.available_variables()
+    assert 'sea_floor_depth_below_geoid' not in provider.available_variables()
 
     config.ENVIRONMENTAL_DATA = EnvironmentalDataConfig(provider='synthetic',
                                                         options={'sea_floor_depth': 40, 'coord_res': 0.5})
@@ -341,15 +342,15 @@ def test_synthetic_provider():
     """
     provider = SyntheticProvider(Map(50, 0, 51, 1), datetime(2025, 1, 1), datetime(2025, 1, 1, 12), coord_res=0.5,
                                  var_dict={'VHM0': 2.5}, sea_floor_depth=40)
-    assert 'sea_floor_depth' in provider.available_variables()
-    weather, depth = provider.load(['sea_surface_wave_significant_height', 'sea_floor_depth'])
+    assert 'sea_floor_depth_below_geoid' in provider.available_variables()
+    weather, depth = provider.load(['sea_surface_wave_significant_height', 'sea_floor_depth_below_geoid'])
     assert np.allclose(weather['sea_surface_wave_significant_height'], 2.5)
-    assert np.allclose(depth['sea_floor_depth'], 40)
-    assert depth['sea_floor_depth'].attrs['units'] == 'm'
-    assert provider.coverage('sea_floor_depth').time_start is None
+    assert np.allclose(depth['sea_floor_depth_below_geoid'], 40)
+    assert depth['sea_floor_depth_below_geoid'].attrs['units'] == 'm'
+    assert provider.coverage('sea_floor_depth_below_geoid').time_start is None
 
     without_depth = SyntheticProvider(Map(50, 0, 51, 1), datetime(2025, 1, 1), datetime(2025, 1, 1, 12))
-    assert 'sea_floor_depth' not in without_depth.available_variables()
+    assert 'sea_floor_depth_below_geoid' not in without_depth.available_variables()
 
 
 def test_synthetic_provider_writes_files(tmp_path):
@@ -361,7 +362,7 @@ def test_synthetic_provider_writes_files(tmp_path):
     kwargs = dict(coord_res=0.5, var_dict={'VHM0': 2.5}, sea_floor_depth=40)
     weather_path, depth_path = tmp_path / 'weather.nc', tmp_path / 'depth.nc'
     written = SyntheticProvider(*args, **kwargs, weather_path=weather_path, depth_path=depth_path)
-    variables = ['sea_surface_wave_significant_height', 'eastward_wind', 'sea_floor_depth']
+    variables = ['sea_surface_wave_significant_height', 'eastward_wind', 'sea_floor_depth_below_geoid']
     loaded = written.load(variables)
 
     for path in (weather_path, depth_path):

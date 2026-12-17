@@ -49,7 +49,7 @@
                     "value": 5.449999809265137,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2746.5,
                     "unit": "m"
                 }
@@ -104,7 +104,7 @@
                     "value": 5.5,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2777.0,
                     "unit": "m"
                 }
@@ -159,7 +159,7 @@
                     "value": 5.789999961853027,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2826.75,
                     "unit": "m"
                 }
@@ -214,7 +214,7 @@
                     "value": 6.139999866485596,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2794.25,
                     "unit": "m"
                 }
@@ -269,7 +269,7 @@
                     "value": 6.389999866485596,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2802.25,
                     "unit": "m"
                 }
@@ -324,7 +324,7 @@
                     "value": 6.559999942779541,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2821.75,
                     "unit": "m"
                 }
@@ -379,7 +379,7 @@
                     "value": 6.579999923706055,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2771.75,
                     "unit": "m"
                 }
@@ -434,7 +434,7 @@
                     "value": 6.420000076293945,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2884.5,
                     "unit": "m"
                 }
@@ -489,7 +489,7 @@
                     "value": 6.420000076293945,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2905.0,
                     "unit": "m"
                 }
@@ -544,7 +544,7 @@
                     "value": 6.230000019073486,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2843.0,
                     "unit": "m"
                 }
@@ -599,7 +599,7 @@
                     "value": 6.21999979019165,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2849.75,
                     "unit": "m"
                 }
@@ -654,7 +654,7 @@
                     "value": 6.329999923706055,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2950.0,
                     "unit": "m"
                 }
@@ -709,7 +709,7 @@
                     "value": 6.559999942779541,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2849.517333984375,
                     "unit": "m"
                 }
@@ -764,7 +764,7 @@
                     "value": 6.139999866485596,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2830.66357421875,
                     "unit": "m"
                 }
@@ -819,7 +819,7 @@
                     "value": 6.279999732971191,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2700.1435546875,
                     "unit": "m"
                 }
@@ -874,7 +874,7 @@
                     "value": 6.269999980926514,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 912.5,
                     "unit": "m"
                 }
@@ -929,7 +929,7 @@
                     "value": 5.940000057220459,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 1153.25,
                     "unit": "m"
                 }
@@ -984,7 +984,7 @@
                     "value": 5.799999713897705,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 1286.25,
                     "unit": "m"
                 }
@@ -1039,7 +1039,7 @@
                     "value": 5.980000019073486,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 649.0,
                     "unit": "m"
                 }
@@ -1094,7 +1094,7 @@
                     "value": 5.730000019073486,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 1438.5,
                     "unit": "m"
                 }
@@ -1149,7 +1149,7 @@
                     "value": 5.670000076293945,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 1726.5,
                     "unit": "m"
                 }
@@ -1204,7 +1204,7 @@
                     "value": 5.460000038146973,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": 2800.75,
                     "unit": "m"
                 }
@@ -1259,7 +1259,7 @@
                     "value": null,
                     "unit": "s"
                 },
-                "sea_floor_depth": {
+                "sea_floor_depth_below_geoid": {
                     "value": null,
                     "unit": "m"
                 }

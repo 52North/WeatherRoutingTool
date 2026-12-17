@@ -11,12 +11,12 @@ from WeatherRoutingTool.environmental_data.mapping import (LEGACY_MAPPING, Sourc
 from WeatherRoutingTool.utils.errors import WRTEnvironmentalDataError
 
 
-def test_catalogue_sea_floor_depth():
+def test_catalogue_sea_floor_depth_below_geoid():
     """
     Test that the catalogue contains the sea floor depth as static field with the convention 'positive down'.
     """
     spec = get_variable('water_depth')
-    assert spec is variable_catalogue()['sea_floor_depth']
+    assert spec is variable_catalogue()['sea_floor_depth_below_geoid']
     assert spec.unit == u.m
     assert spec.dims == ('latitude', 'longitude')
     assert spec.positive == 'down'
