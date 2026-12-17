@@ -353,7 +353,9 @@ data is combined on the grid of the first selected source in the order ``cmems_c
 (independent of the order in ``weather_sources``). The time step of the downloaded data is ``DELTA_TIME_FORECAST``:
 the hourly CMEMS data is downloaded every ``DELTA_TIME_FORECAST`` hours and the 3-hourly wave data every
 ``DELTA_TIME_FORECAST / 3``-th time step, so ``DELTA_TIME_FORECAST`` must be a multiple of 3 h if ``cmems_wave`` is
-used. An existing weather file is reused without checking its time step.
+used. Downloaded files are reused by later runs. The weather file records ``DELTA_TIME_FORECAST`` and the selected
+sources; if they differ from the current configuration, the run stops with an error. Delete the file to download the
+data again, or read it with the ``file`` provider.
 
 Unknown keys are rejected. The map, the time range and the time resolution are taken from ``DEFAULT_MAP``,
 ``DEPARTURE_TIME``, ``TIME_FORECAST`` and ``DELTA_TIME_FORECAST``. ``ENVIRONMENTAL_DATA`` is not needed for the algorithms

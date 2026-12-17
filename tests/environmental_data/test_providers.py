@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 from datetime import datetime, timedelta
@@ -19,8 +20,9 @@ from WeatherRoutingTool.environmental_data.interface import (Coverage, Environme
 from WeatherRoutingTool.environmental_data.mapping import mapping_path_for_file
 from WeatherRoutingTool.environmental_data.normaliser import validate
 from WeatherRoutingTool.environmental_data.catalogue import variable_catalogue
-from WeatherRoutingTool.environmental_data.providers import (DownloadProvider, FileProvider, SyntheticProvider,
-                                                             forecast_time_range, get_provider, provider_from_config)
+from WeatherRoutingTool.environmental_data.providers import (DOWNLOAD_SETTINGS_ATTR, DownloadProvider, FileProvider,
+                                                             SyntheticProvider, forecast_time_range, get_provider,
+                                                             provider_from_config)
 from WeatherRoutingTool.utils.errors import WRTConfigError, WRTEnvironmentalDataError
 from WeatherRoutingTool.utils.maps import Map
 
@@ -37,6 +39,14 @@ def _copy_with_mapping(path, directory):
     shutil.copy(path, target)
     shutil.copy(mapping_path_for_file(path), mapping_path_for_file(target))
     return target
+
+
+def _record_download_settings(path, provider):
+    """Write the download settings of ``provider`` into the weather file, as ``DownloadProvider`` does."""
+    with xr.open_dataset(path) as ds:
+        ds = ds.load()
+    ds.attrs[DOWNLOAD_SETTINGS_ATTR] = json.dumps(provider._download_settings())
+    ds.to_netcdf(path)
 
 
 def test_variable_request_canonicalises_alias():
@@ -125,8 +135,10 @@ def test_download_provider_reads_existing_files(tmp_path, monkeypatch):
 
     monkeypatch.setattr(DownloadProvider, '_download_weather', fail)
     monkeypatch.setattr(DownloadProvider, '_download_depth', fail)
-    provider = DownloadProvider(_copy_with_mapping(WEATHER_FILE, tmp_path), _copy_with_mapping(DEPTH_FILE, tmp_path),
-                                Map(54, 13, 55, 14), datetime(2023, 7, 20, 10), datetime(2023, 7, 21, 13))
+    args = (Map(54, 13, 55, 14), datetime(2023, 7, 20, 10), datetime(2023, 7, 21, 13))
+    weather_path = _copy_with_mapping(WEATHER_FILE, tmp_path)
+    _record_download_settings(weather_path, DownloadProvider(None, 'depth.nc', *args))
+    provider = DownloadProvider(weather_path, _copy_with_mapping(DEPTH_FILE, tmp_path), *args)
     assert 'sea_floor_depth_below_geoid' in provider.available_variables()
     loaded = provider.load(['sea_floor_depth_below_geoid', 'eastward_wind'])
     assert sorted(name for ds in loaded for name in ds.data_vars) == ['eastward_wind', 'sea_floor_depth_below_geoid']
@@ -165,6 +177,29 @@ def test_download_provider_downloads_missing_file(tmp_path, monkeypatch):
     provider.load(['eastward_wind'])
     assert len(calls) == len(WEATHER_SOURCES)
     assert resolutions == {timedelta(hours=3)}  # default time resolution
+
+    # a later run with the same settings reuses the file
+    DownloadProvider(weather_path=path, map_size=Map(54, 13, 55, 14), time_start=start, time_end=end).load(
+        ['eastward_wind'])
+    assert len(calls) == len(WEATHER_SOURCES)
+
+
+@pytest.mark.parametrize('settings, found', [
+    ({'time_res': 6}, 'the download settings'),  # coarser DELTA_TIME_FORECAST: fewer time steps
+    ({'weather_sources': ['gfs']}, 'the download settings'),  # other sources: other variables and grid
+    (None, 'no download settings'),  # not written by the download provider
+])
+def test_download_provider_rejects_weather_file_with_other_settings(tmp_path, settings, found):
+    """
+    Test that an existing weather file is rejected if it was downloaded with another time resolution or other sources,
+    or has no recorded settings.
+    """
+    args = (Map(54, 13, 55, 14), datetime(2023, 7, 20, 10), datetime(2023, 7, 21, 13))
+    path = _copy_with_mapping(WEATHER_FILE, tmp_path)
+    if settings is not None:
+        _record_download_settings(path, DownloadProvider(None, 'depth.nc', *args, **settings))
+    with pytest.raises(WRTEnvironmentalDataError, match=f"has {found}.*Delete the file"):
+        DownloadProvider(path, None, *args)
 
 
 def test_file_provider_without_mapping(tmp_path):

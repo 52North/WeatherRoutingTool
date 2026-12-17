@@ -14,6 +14,7 @@ Further providers can be installed as plugins: entry points of the group ``PROVI
 The provider of a routing run is configured with the config key ``ENVIRONMENTAL_DATA`` (``EnvironmentalDataConfig``)
 and created by ``provider_from_config``.
 """
+import json
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -38,6 +39,10 @@ from WeatherRoutingTool.utils.plugins import PROVIDER_ENTRY_POINT_GROUP, load_pl
 from WeatherRoutingTool.utils.unit_conversion import round_time
 
 logger = logging.getLogger('WRT.environmental_data')
+
+#: global attribute of a downloaded weather file with the settings of the download (JSON: time resolution in hours,
+#: sources and their variables), see ``DownloadProvider``
+DOWNLOAD_SETTINGS_ATTR = 'wrt_download_settings'
 
 
 def forecast_time_range(departure_time: datetime, time_forecast: float, time_res: float) -> tuple[datetime, datetime]:
@@ -127,7 +132,9 @@ class DownloadProvider(EnvironmentalDataProvider):
     ``time_res`` and the time step of the source (e.g. every third time of hourly data for 3 h). Depth data is
     downloaded from
     ``downloads.DEPTH_SOURCE`` for the same area. Downloaded files are written to the given paths together with their
-    mapping and reused by later runs. Existing files are read like by ``FileProvider``.
+    mapping and reused by later runs. Existing files are read like by ``FileProvider``. The weather file records the
+    time resolution and the sources of its download (``DOWNLOAD_SETTINGS_ATTR``); an existing weather file with other
+    or no recorded settings is rejected, it is not downloaded again automatically.
 
     :param weather_path: path of the weather file, or None if no weather data is needed
     :type weather_path: str or pathlib.Path or None
@@ -144,7 +151,8 @@ class DownloadProvider(EnvironmentalDataProvider):
     :type weather_sources: list, dict or None
     :param time_res: time resolution of the weather data in hours (``DELTA_TIME_FORECAST``)
     :type time_res: float
-    :raises WRTEnvironmentalDataError: if no path is given, or a source or variable is unknown
+    :raises WRTEnvironmentalDataError: if no path is given, a source or variable is unknown, or an existing weather
+        file was downloaded with other settings
     :raises WRTConfigError: if the time resolution is not a multiple of the time step of a selected source
     """
     name = 'download'
@@ -167,7 +175,35 @@ class DownloadProvider(EnvironmentalDataProvider):
         self.time_res = timedelta(hours=time_res)
         for name in self.weather_sources:
             get_source(name).time_step(self.time_res)  # check early that the time resolution fits every source
-        self._file_provider = None
+        self._check_weather_file()
+
+    def _download_settings(self) -> dict:
+        """Return the settings of the weather download that are recorded in the file (``DOWNLOAD_SETTINGS_ATTR``)."""
+        return {'time_res_hours': self.time_res / timedelta(hours=1),
+                'sources': {name: sorted(variables) for name, variables in sorted(self.weather_sources.items())}}
+
+    def _check_weather_file(self):
+        """
+        Check that an existing weather file was downloaded with the settings of this provider.
+
+        The coverage check of the service compares only the area and the time range. A file downloaded with another
+        time resolution (``DELTA_TIME_FORECAST``) or other sources has other time steps or variables, so it is not
+        reused but rejected. The depth file needs no check: it is always downloaded from ``DEPTH_SOURCE`` and has
+        no time.
+
+        :raises WRTEnvironmentalDataError: if the file has no or other recorded settings
+        """
+        if self.weather_path is None or not self.weather_path.exists():
+            return
+        with xr.open_dataset(self.weather_path) as ds:
+            recorded = ds.attrs.get(DOWNLOAD_SETTINGS_ATTR)
+        expected = self._download_settings()
+        if recorded is not None and json.loads(recorded) == expected:
+            return
+        found = 'no download settings' if recorded is None else f"the download settings {recorded}"
+        raise WRTEnvironmentalDataError(
+            f"The existing weather file {self.weather_path} has {found}, but this run needs {json.dumps(expected)}. "
+            f"Delete the file to download it again, or use the provider 'file' to read it as it is.")
 
     def _parts(self):
         """Return (path, mapping of the downloaded data, is_weather) for the configured files."""
@@ -204,10 +240,6 @@ class DownloadProvider(EnvironmentalDataProvider):
         variables = list(variables)
         self._check_available(variables)
         for path, mapping, is_weather in self._parts():
-            # FIXME: an existing file is reused without checking its time resolution: a weather file downloaded with
-            #  a coarser DELTA_TIME_FORECAST passes the coverage check (the time range fits) but has fewer time steps
-            #  than the run expects. The time resolution (and the selected sources) should be recorded in the file
-            #  and checked here.
             if path.exists() or not any(mapping.source_name(name) is not None for name in variables):
                 continue
             if is_weather:
@@ -227,6 +259,7 @@ class DownloadProvider(EnvironmentalDataProvider):
         datasets = {name: get_source(name).fetch(area, self.time_start, self.time_end, variables, self.time_res)
                     for name, variables in self.weather_sources.items()}
         ds = combine_datasets(datasets, reference_source(datasets))
+        ds.attrs[DOWNLOAD_SETTINGS_ATTR] = json.dumps(self._download_settings())
         logger.info(form.get_log_step(f'Writing weather data to file {path}', 1))
         write_environmental_file(ds, path, mapping)
         ds.close()
