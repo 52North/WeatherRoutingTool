@@ -121,18 +121,20 @@ class ConstraintViolationRepair(RepairBase):
         Repairing route segments which are violating constraints.
 
         The function loops through ``constrained``. While looping, it stores the index of the last valid
-        waypoint in ``prev_seg_end`` and fills the list ``output_route_segs`` with valid route segments:
-            - If a segment is constrained, the variable ``on_constraint`` is set to ``True``.
-            - If a segment is not constrained and ``on_constraint==False``, the waypoint at the end of the route segment
+        waypoint in ``prev_seg_end`` and fills the list ``output_route_segs`` with valid route segments
+        (each excluding its end waypoint, consistent with ``WaypointsInfillRepair``, before appending ``rt[[-1]]``):
+            - If a segment is constrained, ``on_constraint`` is set to ``True``. If it is also the final segment,
+              the patcher is called to connect ``rt[prev_seg_end]`` to ``rt[seg_end]``.
+            - If a segment is not constrained and ``on_constraint==False``, the start waypoint of the route segment
               is added to ``output_route_segs``.
             - If a segment is not constrained and ``on_constraint==True``, the ship did just pass a constrained area.
               Thus, the patcher is called to connect the last valid waypoint to the current starting point of the route
-              segment. The resulting route segment and the last waypoint of the current segment are added to
-              ``output_route_segs``.
+              segment. The resulting patched segment (excluding its end waypoint) and the current start waypoint are
+              added to ``output_route_segs``.
 
 
         :params rt: Route to be repaired.
-        :type rt: np.array([[lat_0, lon_0], [lat_1,lon_1], ...]),
+        :type rt: np.array([[lat_0, lon_0, speed_0], [lat_1, lon_1, speed_1], ...]),
         :params patchfn: route Patcher
         :type patchfn: PatcherBase
         :params constrained: Results of checks for constraint violations for each route segment.
@@ -148,7 +150,7 @@ class ConstraintViolationRepair(RepairBase):
 
         prev_seg_end = 0
         on_constraint = False
-        output_route_segs = [np.array([rt[0]])]
+        output_route_segs = []
 
         if debug:
             print('rt: ', rt)
@@ -173,22 +175,23 @@ class ConstraintViolationRepair(RepairBase):
                     if debug:
                         print(' adding _r: ', _r)
 
-                    output_route_segs.append(_r)
-                    output_route_segs.append([rt[seg_end]])
+                    output_route_segs.append(_r[:-1])
                     on_constraint = False
-                    prev_seg_end = seg_end
-                else:
-                    # on valid route segment
-                    if debug:
-                        print('rt[seg_end]: ', rt[seg_end])
-                    output_route_segs.append([rt[seg_end]])
-                    prev_seg_end = seg_end
+
+                if debug:
+                    print('rt[seg_start]: ', rt[seg_start])
+                output_route_segs.append(rt[[seg_start]])
+                prev_seg_end = seg_end
             else:
                 # currently passing constrained area
                 on_constraint = True
                 if seg_i == len(constrained) - 1:
-                    output_route_segs.append([rt[seg_end]])
+                    _r = patchfn.patch(rt[prev_seg_end], rt[seg_end], self.config.DEPARTURE_TIME)
+                    if debug:
+                        print(' adding trailing _r: ', _r)
+                    output_route_segs.append(_r[:-1])
 
+        output_route_segs.append(rt[[-1]])
         output_route = np.concatenate(output_route_segs, axis=0)
         if debug:
             print('output_route shape: ', output_route)
