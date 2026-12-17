@@ -44,8 +44,12 @@ class Boat(ABC):
     :type lat_min_max: list
     :param lon_min_max: Cached min/max longitude values available in the weather file.
     :type lon_min_max: list
+    :param is_sensible: ``True`` if absolute values of the model output (e.g. power and fuel rate) must not be shown,
+        e.g. in figures of the tests in ``tests/ship/test_ship.py``. Sub-classes set it as class variable.
+    :type is_sensible: bool
     """
     weather_path: str  # path to netCDF containing weather data
+    is_sensible: bool = False  # True if absolute values of the model output must not be shown
 
     def __init__(self, ship_config: ShipConfig):
         self.under_keel_clearance = ship_config.BOAT_UNDER_KEEL_CLEARANCE * u.meter
