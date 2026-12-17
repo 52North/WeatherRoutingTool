@@ -100,12 +100,14 @@ def test_waterdepth_values(data_dir):
 
     lat = np.array([51.16, 52.0, 52.5, 51.5, 60.0])
     lon = np.array([2.5, 2.05, 2.5, 2.2, 2.5])
-    raw = xr.open_dataset(depthfile)['z']
+    # The WRT interpolates in float64. Depending on the version, xarray interpolates float32 data in float32, so the
+    # reference is computed from float64 data.
+    raw = xr.open_dataset(depthfile)['z'].astype('float64')
     expected = -raw.interp(latitude=xr.DataArray(lat, dims='p'), longitude=xr.DataArray(lon, dims='p'),
                            method='linear').to_numpy()
 
     depth = waterdepth.get_current_depth(lat, lon)
-    np.testing.assert_array_equal(depth, expected)
+    np.testing.assert_allclose(depth, expected, rtol=1e-12)
     assert np.isnan(depth[-1])
     np.testing.assert_array_equal(waterdepth.constraint_on_point(lat, lon, None), np.isnan(expected) | (expected < 20))
     assert waterdepth.constraint_on_point(lat, lon, None)[-1]
