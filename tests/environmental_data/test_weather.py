@@ -210,10 +210,10 @@ def test_reference_source_covers_weather_sources():
         reference_source(['etopo'])
 
 
-def test_subset_applies_buffer_and_extra(monkeypatch):
+def test_subset_applies_step_bracketing_and_extra(monkeypatch):
     """
-    Test that the subset of a source applies the time buffer and step and fills the extra argument; static sources
-    have no time.
+    Test that the subset of a source requests the time range with the step of the time resolution, includes the
+    grid points beyond the bounds (bracketing) and fills the extra argument; static sources have no time.
     """
     # capture the arguments instead of building a real BoxSubset
     monkeypatch.setattr(maridatadownloader, 'BoxSubset', lambda **kwargs: kwargs)
@@ -221,8 +221,9 @@ def test_subset_applies_buffer_and_extra(monkeypatch):
     bbox = Map(50, 0, 52, 2)
 
     subset_phys = SOURCES['cmems_physics'].subset(bbox, start, end, timedelta(hours=3))
-    assert subset_phys['time'] == slice('2024-12-31T23:30:00', '2025-01-01T15:00:00', 3)
+    assert subset_phys['time'] == slice('2025-01-01T00:00:00', '2025-01-01T12:00:00', 3)
     assert subset_phys['latitude'] == slice(50, 52)
+    assert subset_phys['bracket'] is True
     assert 'extra' not in subset_phys
 
     subset_gfs = SOURCES['gfs'].subset(bbox, start, end, timedelta(hours=3))
@@ -233,6 +234,22 @@ def test_subset_applies_buffer_and_extra(monkeypatch):
     assert 'time' not in subset_depth
     with pytest.raises(WRTEnvironmentalDataError, match='needs a time range'):
         SOURCES['gfs'].subset(bbox)
+
+
+def test_subset_covers_time_range_of_offset_grid():
+    """
+    Test that the subset of a source with hourly means at :30 covers the requested time range with the step of the
+    time resolution: from the grid point before the start to a point beyond the end.
+    """
+    times = pd.date_range('2024-12-31T18:30', '2025-01-01T20:30', freq='h')
+    ds = xr.Dataset({'thetao': (('time', 'latitude', 'longitude'), np.zeros((len(times), 3, 3)))},
+                    coords={'time': times, 'latitude': [50.0, 51.0, 52.0], 'longitude': [0.0, 1.0, 2.0]})
+    subset = SOURCES['cmems_physics'].subset(Map(50, 0, 52, 2), datetime(2025, 1, 1, 0), datetime(2025, 1, 1, 12),
+                                             timedelta(hours=3))
+    result = subset.apply(ds)
+    expected = pd.to_datetime(['2024-12-31T23:30', '2025-01-01T02:30', '2025-01-01T05:30', '2025-01-01T08:30',
+                               '2025-01-01T11:30', '2025-01-01T14:30'])
+    np.testing.assert_array_equal(result.time.values, expected)
 
 
 @pytest.mark.parametrize("hours,steps", [

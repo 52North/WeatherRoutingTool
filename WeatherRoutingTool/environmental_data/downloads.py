@@ -41,7 +41,6 @@ class DownloadSource:
     :param credentials: arguments of the downloader that are read from environment variables (argument → variable)
     :param variables: source variables that are requested by default; None for all variables of the mapping
     :param extra: additional subset dimensions, e.g. the level ``{'height_above_ground': 10}``
-    :param time_buffer: widening (before, after) of the requested time range, e.g. for time grids with an offset
     :param native_step: time step of the source, from which the step of the requested time slice is derived for the
         time resolution of the run (see ``time_step``); None if it is not constant (every time is requested)
     :param static: True if the data has no time dimension (e.g. depth data)
@@ -52,7 +51,6 @@ class DownloadSource:
     credentials: Mapping[str, str] = field(default_factory=dict)
     variables: Optional[tuple[str, ...]] = None
     extra: Mapping = field(default_factory=dict)
-    time_buffer: tuple[timedelta, timedelta] = (timedelta(0), timedelta(0))
     native_step: Optional[timedelta] = None
     static: bool = False
 
@@ -99,6 +97,11 @@ class DownloadSource:
         """
         Build the maridatadownloader subset of a request.
 
+        The subset includes the next grid point beyond each bound (``bracket=True``), so the requested area and time
+        range are covered even if they lie between grid points, e.g. for the hourly means at :30 of
+        ``cmems_physics``. With a time step, the stepped times start at the grid point before the start and extend
+        beyond the end.
+
         :param area: requested area
         :type area: WeatherRoutingTool.utils.maps.Map
         :param time_start: start of the requested time range (ignored for static sources)
@@ -115,12 +118,11 @@ class DownloadSource:
         if not self.static:
             if time_start is None or time_end is None:
                 raise WRTEnvironmentalDataError(f"Source '{self.name}' needs a time range")
-            before, after = self.time_buffer
-            kwargs['time'] = slice((time_start - before).strftime(TIME_FORMAT),
-                                   (time_end + after).strftime(TIME_FORMAT), self.time_step(time_res))
+            kwargs['time'] = slice(time_start.strftime(TIME_FORMAT), time_end.strftime(TIME_FORMAT),
+                                   self.time_step(time_res))
         if self.extra:
             kwargs['extra'] = dict(self.extra)
-        return BoxSubset(**kwargs)
+        return BoxSubset(**kwargs, bracket=True)
 
     def open_downloader(self):
         """Create the downloader with its arguments and the credentials from the environment."""
@@ -184,11 +186,9 @@ SOURCES: dict[str, DownloadSource] = {source.name: source for source in (
                    credentials=CMEMS_CREDENTIALS, variables=('VMDR', 'VHM0', 'VTPK'), native_step=timedelta(hours=3)),
     # hourly means at :30
     DownloadSource('cmems_physics', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_0.083deg_PT1H-m'},
-                   credentials=CMEMS_CREDENTIALS, variables=('thetao', 'so'),
-                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), native_step=timedelta(hours=1)),
+                   credentials=CMEMS_CREDENTIALS, variables=('thetao', 'so'), native_step=timedelta(hours=1)),
     DownloadSource('cmems_current', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_merged-uv_PT1H-i'},
-                   credentials=CMEMS_CREDENTIALS, variables=('utotal', 'vtotal'),
-                   time_buffer=(timedelta(minutes=30), timedelta(minutes=180)), native_step=timedelta(hours=1)),
+                   credentials=CMEMS_CREDENTIALS, variables=('utotal', 'vtotal'), native_step=timedelta(hours=1)),
     DownloadSource('etopo', 'etopo', {'chunks': {'latitude': '100MB', 'longitude': '100MB'}}, static=True),
 )}
 
