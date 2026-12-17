@@ -142,6 +142,19 @@ def test_sample_linear_matches_xarray_interp(file_service):
     weather.close()
 
 
+def test_sample_linear_does_not_copy_the_data(file_service):
+    """
+    Test that the interpolator of linear sampling uses the float32 data of the dataset instead of a float64 copy
+    (which would double the memory of the grid), while the sampled values are float64.
+    """
+    sampled = file_service.sample(['sea_floor_depth'], [52.33], [2.77], method='linear')['sea_floor_depth'].value
+    data = file_service._datasets['sea_floor_depth']['sea_floor_depth'].values
+    interpolator = file_service._interpolators['sea_floor_depth'][0]
+    assert data.dtype == np.float32
+    assert np.shares_memory(interpolator.values, data)
+    assert sampled.dtype == np.float64
+
+
 def test_sample_unknown_method(file_service):
     with pytest.raises(WRTEnvironmentalDataError, match="Unknown sampling method"):
         file_service.sample(['sea_floor_depth'], [52.0], [2.5], method='cubic')

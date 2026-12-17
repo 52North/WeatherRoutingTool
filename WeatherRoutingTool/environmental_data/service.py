@@ -332,7 +332,10 @@ class EnvironmentalDataService:
         if name not in self._interpolators:
             axes = [da[dim].values.astype('datetime64[ns]').astype('float64') if dim == 'time' else da[dim].values
                     for dim in da.dims]
-            data = np.asarray(da.values, dtype=float)
+            # Keep floating-point data (usually float32) as it is: the interpolator stores the array it gets, so a
+            # conversion to float64 would add a copy of the whole grid (twice the size). The interpolated values are
+            # float64 anyway. Integer data is converted because it cannot hold NaN.
+            data = da.values if np.issubdtype(da.dtype, np.floating) else da.values.astype(float)
             # angles are interpolated via their sine and cosine, not linearly across 0°/360°
             parts = (np.sin(np.radians(data)), np.cos(np.radians(data))) if circular else (data,)
             self._interpolators[name] = [RegularGridInterpolator(tuple(axes), part, method='linear',
