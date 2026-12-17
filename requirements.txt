@@ -12,7 +12,7 @@ networkx
 numpy
 pandas
 pydantic
-pymoo>=0.6.1
+pymoo>=0.6.1,<0.6.2
 pyyaml
 scikit-image
 scipy>=1.10.0
