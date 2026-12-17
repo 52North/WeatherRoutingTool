@@ -106,6 +106,20 @@ After the plugin has been installed inside of the chosen environment of the WRT,
 
 The WRT automatically detects available plugins. Note that the string has to match the name of the entry point.
 
+Sensitivity Checks
+------------------------------------------------------------------
+The WRT test framework implements basic sensitivity checks that can be executed for each fuel-consumption model implemented
+as part of the WRT or connected via the plugin framework. Plugins that are installed in the python environment are identified
+automatically by the test framework. The tests check for a sensible dependence of the fuel rate and power
+on the boat speed as well as sensitive angular dependencies of fuel rate and power on wind and wave directions. For tests
+related to the angular dependencies, only monitoring figures can be generated on demand and no dedicated unit tests are implemented as part of the core test framework. In case of
+the speed dependence, a monitoring figure is generaded in addition to a unit test that checks the monotonic rise of fuel rate and power with boat speed.
+On demand, all monitoring figures related to the fuel consumption models are summarised in a pdf report using the following command
+
+``pytest tests --plots --ship_report <path-to-pdf>``
+
+The pdf report is written to the file at path ``<path-to-pdf>``.
+
 mariPower
 ------------------------------------------------------------------
 The mariPower package allows to predict engine power and fuel consumption under various environmental conditions for specific ships that have been investigated in the MariData project. More details about the package and the project as a whole can be found in  `this publication <https://proceedings.open.tudelft.nl/imdc24/article/view/875>`_. For users with access to mariPower, the software can be installed as described below:
