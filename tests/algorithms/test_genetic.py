@@ -19,6 +19,7 @@ from WeatherRoutingTool.algorithms.genetic.patcher import PatcherBase, GreatCirc
 from WeatherRoutingTool.algorithms.genetic.population import IsoFuelPopulation, FromGeojsonPopulation
 from WeatherRoutingTool.algorithms.genetic.mutation import RandomPlateauMutation, RouteBlendMutation
 from WeatherRoutingTool.algorithms.genetic.repair import ConstraintViolationRepair
+from WeatherRoutingTool.constraints.constraints import LandCrossing
 from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.utils.maps import Map
 
@@ -495,3 +496,136 @@ def test_twopoint_crossover_speed(plt, isofuel_single_route_config, constraint_l
 
     pyplot.tight_layout()
     plt.saveas = "test_twopoint_crossover_speed.png"
+
+
+class _RecordingPatcher(PatcherBase):
+    """Deterministic patcher stub that records calls and inserts one midpoint per call."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    def patch(self, src, dst, departure_time=None):
+        self.calls.append((src.copy(), dst.copy(), departure_time))
+        mid = np.array([(src[0] + dst[0]) / 2.0, (src[1] + dst[1]) / 2.0, src[2]])
+        return np.array([src, mid, dst])
+
+
+@pytest.mark.parametrize(
+    "is_constrained, expected_patch_spans, expected_preserved_indices",
+    [
+        # Unconstrained: no patcher calls, exact route returned
+        ([False, False, False, False], [], [0, 1, 2, 3, 4]),
+        # Single interior violation
+        ([False, True, False, False], [(1, 2)], [0, 1, 2, 3, 4]),
+        # Multi-segment interior violation
+        ([False, True, True, False], [(1, 3)], [0, 1, 3, 4]),
+        # Leading violation
+        ([True, False, False, False], [(0, 1)], [0, 1, 2, 3, 4]),
+        # Single trailing violation
+        ([False, False, False, True], [(3, 4)], [0, 1, 2, 3, 4]),
+        # Multi-segment trailing violation
+        ([False, False, True, True], [(2, 4)], [0, 1, 2, 4]),
+        # Combined interior and trailing violations
+        ([False, True, False, True], [(1, 2), (3, 4)], [0, 1, 2, 3, 4]),
+        # All segments constrained
+        ([True, True, True, True], [(0, 4)], [0, 4]),
+    ],
+)
+def test_constraint_violation_repair_single_route(
+    isofuel_single_route_config,
+    constraint_list,
+    is_constrained,
+    expected_patch_spans,
+    expected_preserved_indices,
+):
+    """Verify trailing, all-constrained, leading, and interior violations are patched without duplicate waypoints."""
+    route = np.array([
+        [35.0, 15.0, 8.0],
+        [35.0, 16.0, 9.0],
+        [35.0, 17.0, 10.0],
+        [35.0, 18.0, 11.0],
+        [35.0, 19.0, -99.0],
+    ])
+    patcher = _RecordingPatcher()
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraint_list)
+
+    repaired = repair.repair_single_route(route, patcher, is_constrained)
+
+    assert repaired.ndim == 2 and repaired.shape[1] == 3
+    assert len(patcher.calls) == len(expected_patch_spans)
+    for (src_called, dst_called, dep_time), (src_idx, dst_idx) in zip(patcher.calls, expected_patch_spans):
+        assert np.array_equal(src_called, route[src_idx])
+        assert np.array_equal(dst_called, route[dst_idx])
+        assert dep_time == isofuel_single_route_config.DEPARTURE_TIME
+
+    # Endpoints (including distinct destination speed -99.0) must be preserved exactly
+    assert np.array_equal(repaired[0], route[0])
+    assert np.array_equal(repaired[-1], route[-1])
+
+    # No consecutive duplicate waypoints anywhere in the repaired route
+    for idx in range(repaired.shape[0] - 1):
+        assert not np.array_equal(repaired[idx], repaired[idx + 1]), (
+            f"Duplicate consecutive waypoint at index {idx}: {repaired[idx]}"
+        )
+
+    # Expected length: preserved waypoints + 1 inserted midpoint per patch call
+    assert repaired.shape[0] == len(expected_preserved_indices) + len(expected_patch_spans)
+
+
+def test_constraint_violation_repair_single_segment_all_constrained(isofuel_single_route_config, constraint_list):
+    """Verify a 2-waypoint route whose only segment is constrained invokes the patcher cleanly."""
+    route = np.array([
+        [35.0, 15.0, 10.0],
+        [35.0, 18.0, -99.0],
+    ])
+    patcher = GreatCircleRoutePatcher(dist=50_000.0)
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraint_list)
+
+    repaired = repair.repair_single_route(route, patcher, [True])
+
+    assert repaired.shape[0] > 2
+    assert np.array_equal(repaired[0], route[0])
+    assert np.array_equal(repaired[-1], route[-1])
+    for idx in range(repaired.shape[0] - 1):
+        assert not np.array_equal(repaired[idx], repaired[idx + 1])
+
+
+def test_constraint_violation_repair_trailing_land_crossing(isofuel_single_route_config, constraint_list):
+    """Verify a trailing land-crossing violation around Crete is patched to an obstacle-free route."""
+    constraint_list.add_neg_constraint(LandCrossing())
+
+    # All waypoints are in open water, while segments 1->2 and 2->3 cross Crete.
+    route = np.array([
+        [35.5, 22.0, 10.0],
+        [35.5, 23.0, 10.0],
+        [35.4, 24.5, 10.0],
+        [34.8, 25.0, 10.0],
+    ])
+    constrained = utils.get_constraints_array(route, constraint_list)
+    assert list(constrained) == [False, True, True]
+
+    class _CreteDetourPatcher(PatcherBase):
+        def __init__(self):
+            super().__init__()
+            self.calls = []
+
+        def patch(self, src, dst, departure_time=None):
+            self.calls.append((src.copy(), dst.copy(), departure_time))
+            return np.array([
+                src,
+                [35.0, 23.0, src[2]],
+                [34.6, 23.5, src[2]],
+                dst,
+            ])
+
+    patcher = _CreteDetourPatcher()
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraint_list)
+    repaired = repair.repair_single_route(route, patcher, constrained)
+
+    assert len(patcher.calls) == 1
+    assert np.array_equal(patcher.calls[0][0], route[1])
+    assert np.array_equal(patcher.calls[0][1], route[-1])
+    assert not any(utils.get_constraints_array(repaired, constraint_list))
+    for idx in range(repaired.shape[0] - 1):
+        assert not np.array_equal(repaired[idx], repaired[idx + 1])
