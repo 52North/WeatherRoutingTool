@@ -268,10 +268,12 @@ def test_download_provider_rejects_time_resolution_that_does_not_fit():
     """Test that a time resolution that is not a multiple of the time step of a selected source is rejected."""
     args = ('weather.nc', None, Map(50, 0, 51, 1), datetime(2025, 1, 1), datetime(2025, 1, 2))
     DownloadProvider(*args, time_res=6)
-    with pytest.raises(WRTConfigError, match="not a multiple of the time step 3:00:00 of the source 'cmems_wave'"):
+    with pytest.raises(WRTConfigError, match="not a multiple of the time step 3:00:00 of the source 'gfs'"):
         DownloadProvider(*args, time_res=4)
-    # without cmems_wave, the hourly and the GFS sources accept 4 h
-    DownloadProvider(*args, time_res=4, weather_sources=['gfs', 'cmems_current'])
+    with pytest.raises(WRTConfigError, match="not a multiple of the time step 3:00:00 of the source 'cmems_wave'"):
+        DownloadProvider(*args, time_res=4, weather_sources=['cmems_wave', 'cmems_current'])
+    # the hourly sources accept 4 h
+    DownloadProvider(*args, time_res=4, weather_sources=['cmems_physics', 'cmems_current'])
 
 
 def test_download_provider_invalid_weather_sources():

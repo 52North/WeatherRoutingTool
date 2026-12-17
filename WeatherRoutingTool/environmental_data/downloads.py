@@ -2,17 +2,19 @@
 Sources of environmental data that are downloaded with the maridatadownloader.
 
 A ``DownloadSource`` describes how the WRT requests one dataset of a maridatadownloader downloader: the downloader and
-its arguments, the credentials, the subset (level selection, time buffer and native time step) and the variables.
+its arguments, the credentials, the subset (level selection and time step) and the variables. The time step of the
+source is taken from the metadata of maridatadownloader (``Downloader.describe``).
 Every source has a built-in mapping with the same name (``environmental_data/mappings``), which converts its data to
 the canonical variables. Downloading works the same way for every source, so a new source needs only a
 ``DownloadSource`` and a mapping, no new code.
 
-The facts about the sources (dataset ids, time grids, credentials) should move to maridatadownloader later.
+The remaining facts about the sources (dataset ids, credentials) should move to maridatadownloader later.
 """
 import logging
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import cached_property
 from typing import Iterable, Mapping, Optional
 
 import xarray as xr
@@ -41,8 +43,6 @@ class DownloadSource:
     :param credentials: arguments of the downloader that are read from environment variables (argument → variable)
     :param variables: source variables that are requested by default; None for all variables of the mapping
     :param extra: additional subset dimensions, e.g. the level ``{'height_above_ground': 10}``
-    :param native_step: time step of the source, from which the step of the requested time slice is derived for the
-        time resolution of the run (see ``time_step``); None if it is not constant (every time is requested)
     :param static: True if the data has no time dimension (e.g. depth data)
     """
     name: str
@@ -51,8 +51,37 @@ class DownloadSource:
     credentials: Mapping[str, str] = field(default_factory=dict)
     variables: Optional[tuple[str, ...]] = None
     extra: Mapping = field(default_factory=dict)
-    native_step: Optional[timedelta] = None
     static: bool = False
+
+    @cached_property
+    def native_step(self) -> Optional[timedelta]:
+        """
+        Time step of the source, from which the step of the requested time slice is derived for the time resolution
+        of the run (see ``time_step``).
+
+        It is taken from the metadata of maridatadownloader (``Downloader.describe``, no network access): the common
+        time step of the variables of the mapping.
+
+        :return: time step, or None if the source is static, its time step is not constant or it is not described
+            (then every time is requested)
+        :rtype: datetime.timedelta or None
+        :raises WRTEnvironmentalDataError: if the variables of the source have different time steps
+        """
+        if self.static:
+            return None
+        from maridatadownloader import get_downloader
+
+        try:
+            described = get_downloader(self.downloader, **self.downloader_kwargs).describe()
+        except ValueError as error:  # no metadata for the dataset
+            logger.warning(f"No time step known for source '{self.name}', every time is requested: {error}")
+            return None
+        steps = {described[name].axes['time'].step for name in self.mapping().variables
+                 if name in described and 'time' in described[name].axes}
+        if len(steps) > 1:
+            raise WRTEnvironmentalDataError(f"The variables of source '{self.name}' have different time steps "
+                                            f"{sorted(str(step) for step in steps)}")
+        return steps.pop() if steps else None
 
     def mapping(self) -> SourceMapping:
         """Return the built-in mapping of the source."""
@@ -98,9 +127,8 @@ class DownloadSource:
         Build the maridatadownloader subset of a request.
 
         The subset includes the next grid point beyond each bound (``bracket=True``), so the requested area and time
-        range are covered even if they lie between grid points, e.g. for the hourly means at :30 of
-        ``cmems_physics``. With a time step, the stepped times start at the grid point before the start and extend
-        beyond the end.
+        range are covered even if they lie between grid points, e.g. for hourly means at :30. With a time step, the
+        stepped times start at the grid point before the start and extend beyond the end.
 
         :param area: requested area
         :type area: WeatherRoutingTool.utils.maps.Map
@@ -177,18 +205,16 @@ class DownloadSource:
 
 #: built-in sources by name
 SOURCES: dict[str, DownloadSource] = {source.name: source for source in (
-    # the time step of GFS is not constant (hourly, later 3-hourly), so every time is requested
     DownloadSource('gfs', 'gfs',
                    variables=('Temperature_surface', 'u-component_of_wind_height_above_ground',
                               'v-component_of_wind_height_above_ground', 'Pressure_reduced_to_MSL_msl'),
                    extra={'height_above_ground': 10}),
     DownloadSource('cmems_wave', 'cmems', {'dataset_id': 'cmems_mod_glo_wav_anfc_0.083deg_PT3H-i'},
-                   credentials=CMEMS_CREDENTIALS, variables=('VMDR', 'VHM0', 'VTPK'), native_step=timedelta(hours=3)),
-    # hourly means at :30
+                   credentials=CMEMS_CREDENTIALS, variables=('VMDR', 'VHM0', 'VTPK')),
     DownloadSource('cmems_physics', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_0.083deg_PT1H-m'},
-                   credentials=CMEMS_CREDENTIALS, variables=('thetao', 'so'), native_step=timedelta(hours=1)),
+                   credentials=CMEMS_CREDENTIALS, variables=('thetao', 'so')),
     DownloadSource('cmems_current', 'cmems', {'dataset_id': 'cmems_mod_glo_phy_anfc_merged-uv_PT1H-i'},
-                   credentials=CMEMS_CREDENTIALS, variables=('utotal', 'vtotal'), native_step=timedelta(hours=1)),
+                   credentials=CMEMS_CREDENTIALS, variables=('utotal', 'vtotal')),
     DownloadSource('etopo', 'etopo', {'chunks': {'latitude': '100MB', 'longitude': '100MB'}}, static=True),
 )}
 
@@ -197,8 +223,7 @@ WEATHER_SOURCES = ('gfs', 'cmems_wave', 'cmems_physics', 'cmems_current')
 #: source of the depth file of the download provider
 DEPTH_SOURCE = 'etopo'
 #: priority of the weather sources whose grid is used for the combined weather data: the first selected one is used.
-#: Fine grids with full-hour time stamps come first: cmems_wave (1/12°, 3 h), cmems_current (1/12°, hourly, every
-#: third time requested), cmems_physics (1/12°, hourly means at :30), gfs (0.25°).
+#: Fine grids come first: cmems_wave (1/12°, 3 h), cmems_current and cmems_physics (1/12°, hourly), gfs (0.25°).
 REFERENCE_SOURCES = ('cmems_wave', 'cmems_current', 'cmems_physics', 'gfs')
 
 

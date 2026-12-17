@@ -226,8 +226,8 @@ def test_subset_applies_step_bracketing_and_extra(monkeypatch):
     assert subset_phys['bracket'] is True
     assert 'extra' not in subset_phys
 
-    subset_gfs = SOURCES['gfs'].subset(bbox, start, end, timedelta(hours=3))
-    assert subset_gfs['time'] == slice('2025-01-01T00:00:00', '2025-01-01T12:00:00', None)
+    subset_gfs = SOURCES['gfs'].subset(bbox, start, end, timedelta(hours=6))
+    assert subset_gfs['time'] == slice('2025-01-01T00:00:00', '2025-01-01T12:00:00', 2)
     assert subset_gfs['extra'] == {'height_above_ground': 10}
 
     subset_depth = SOURCES['etopo'].subset(bbox)
@@ -238,8 +238,9 @@ def test_subset_applies_step_bracketing_and_extra(monkeypatch):
 
 def test_subset_covers_time_range_of_offset_grid():
     """
-    Test that the subset of a source with hourly means at :30 covers the requested time range with the step of the
-    time resolution: from the grid point before the start to a point beyond the end.
+    Test that the subset of an hourly source covers the requested time range with the step of the time resolution
+    if its time grid is offset from full hours (e.g. hourly means at :30): from the grid point before the start to a
+    point beyond the end.
     """
     times = pd.date_range('2024-12-31T18:30', '2025-01-01T20:30', freq='h')
     ds = xr.Dataset({'thetao': (('time', 'latitude', 'longitude'), np.zeros((len(times), 3, 3)))},
@@ -253,14 +254,14 @@ def test_subset_covers_time_range_of_offset_grid():
 
 
 @pytest.mark.parametrize("hours,steps", [
-    (3, {'gfs': None, 'cmems_wave': 1, 'cmems_physics': 3, 'cmems_current': 3, 'etopo': None}),
-    (6, {'gfs': None, 'cmems_wave': 2, 'cmems_physics': 6, 'cmems_current': 6, 'etopo': None}),
+    (3, {'gfs': 1, 'cmems_wave': 1, 'cmems_physics': 3, 'cmems_current': 3, 'etopo': None}),
+    (6, {'gfs': 2, 'cmems_wave': 2, 'cmems_physics': 6, 'cmems_current': 6, 'etopo': None}),
     (None, {'gfs': None, 'cmems_wave': None, 'cmems_physics': None, 'cmems_current': None, 'etopo': None}),
 ])
 def test_time_step_follows_time_resolution(hours, steps):
     """
-    Test that the step of the time slice is the time resolution divided by the time step of the source; sources
-    without a constant time step (GFS) and static sources get every time.
+    Test that the step of the time slice is the time resolution divided by the time step of the source (from the
+    metadata of maridatadownloader); static sources get every time.
     """
     time_res = None if hours is None else timedelta(hours=hours)
     assert {name: source.time_step(time_res) for name, source in SOURCES.items()} == steps
@@ -271,6 +272,28 @@ def test_time_step_rejects_time_resolution_that_does_not_fit(hours):
     """Test that a time resolution that is not a multiple of the time step of the source is rejected."""
     with pytest.raises(WRTConfigError, match="not a multiple of the time step"):
         SOURCES['cmems_wave'].time_step(timedelta(hours=hours))
+
+
+def test_native_step_of_source_without_metadata(caplog):
+    """Test that a dataset without metadata in maridatadownloader has no time step, so every time is requested."""
+    source = DownloadSource('cmems_physics', 'cmems', {'dataset_id': 'not_described'})
+    assert source.native_step is None
+    assert source.time_step(timedelta(hours=3)) is None
+    assert "No time step known for source 'cmems_physics'" in caplog.text
+
+
+def test_native_step_rejects_different_time_steps(monkeypatch):
+    """Test that a source whose variables have different time steps is rejected."""
+    from maridatadownloader import Axis, VariableInfo
+
+    class _Downloader:
+        def describe(self):
+            return {name: VariableInfo(name, axes={'time': Axis(step=timedelta(hours=hours))})
+                    for name, hours in (('thetao', 1), ('so', 3))}
+
+    monkeypatch.setattr(maridatadownloader, 'get_downloader', lambda name, **kwargs: _Downloader())
+    with pytest.raises(WRTEnvironmentalDataError, match="different time steps"):
+        DownloadSource('cmems_physics', 'cmems').native_step
 
 
 def test_fetch_uses_downloader(monkeypatch):
