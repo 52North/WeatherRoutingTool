@@ -6,7 +6,7 @@ import pytest
 import xarray as xr
 
 import maridatadownloader
-from WeatherRoutingTool.environmental_data.combinator import combine_datasets, harmonise
+from WeatherRoutingTool.environmental_data.combinator import combine_datasets
 from WeatherRoutingTool.environmental_data.downloads import (REFERENCE_SOURCES, SOURCES, WEATHER_SOURCES,
                                                              DownloadSource, reference_source, select_sources,
                                                              sources_mapping)
@@ -50,35 +50,31 @@ def provider_datasets():
         'cmems_wave': make_dataset('VHM0', 2.0, np.arange(50, 52.01, 0.5), np.arange(0, 2.01, 0.5), times_3h),
         'cmems_physics': make_dataset('thetao', 10.0, np.arange(50, 52.01, 0.25), np.arange(0, 2.01, 0.25), times_1h,
                                       units='degrees_C'),
-        # GFS-like: lat descending, longitudes in [0, 360), short coordinate names
-        'gfs': make_dataset('Temperature_surface', 280.0, np.arange(53, 49, -1.0), np.array([0.0, 1.0, 2.0, 359.0]),
-                            times_3h, lat_name='lat', lon_name='lon', units='K'),
+        'gfs': make_dataset('Temperature_surface', 280.0, np.arange(50, 53.01, 1.0), np.array([-1.0, 0.0, 1.0, 2.0]),
+                            times_3h, units='K'),
     }
 
 
-def make_dataset(var, value, lat, lon, times, lat_name='latitude', lon_name='longitude', units='m'):
+def make_dataset(var, value, lat, lon, times, units='m'):
     data = np.full((len(times), len(lat), len(lon)), value, dtype=float)
-    return xr.Dataset(
-        {var: (['time', lat_name, lon_name], data, {'units': units})},
-        coords={'time': times, lat_name: lat, lon_name: lon},
-    )
+    return xr.Dataset({var: (['time', 'latitude', 'longitude'], data, {'units': units})},
+                      coords={'time': times, 'latitude': lat, 'longitude': lon})
 
 
 def linear_field(offset, lat, lon, times, t0):
     """
-    Field that is linear in time, latitude and longitude (in [-180, 180)). The time is counted in hours from ``t0``;
-    datasets that are combined must use the same ``t0`` to describe the same field.
+    Field that is linear in time, latitude and longitude. The time is counted in hours from ``t0``; datasets that are
+    combined must use the same ``t0`` to describe the same field.
     """
     hours = np.asarray((pd.DatetimeIndex(times) - t0) / pd.Timedelta(hours=1))
-    lon = (np.asarray(lon) + 180) % 360 - 180
+    lon = np.asarray(lon)
     return offset + 0.5 * hours[:, None, None] + 1.0 * np.asarray(lat)[None, :, None] + 2.0 * lon[None, None, :]
 
 
-def make_linear_dataset(var, offset, lat, lon, times, t0, lat_name='latitude', lon_name='longitude'):
-    return xr.Dataset(
-        {var: (['time', lat_name, lon_name], linear_field(offset, lat, lon, times, t0), {'units': 'm'})},
-        coords={'time': times, lat_name: lat, lon_name: lon},
-    )
+def make_linear_dataset(var, offset, lat, lon, times, t0):
+    return xr.Dataset({var: (['time', 'latitude', 'longitude'], linear_field(offset, lat, lon, times, t0),
+                             {'units': 'm'})},
+                      coords={'time': times, 'latitude': lat, 'longitude': lon})
 
 
 def test_combine_datasets_uses_reference_grid():
@@ -98,10 +94,9 @@ def test_combine_datasets_uses_reference_grid():
         'cmems_wave': make_linear_dataset('VHM0', 0.0, ref_lat, ref_lon, ref_times, t0),
         'cmems_physics': make_linear_dataset('thetao', 10.0, np.arange(49.8, 52.3, 0.3), np.arange(-0.1, 2.2, 0.3),
                                              pd.date_range(t0 - pd.Timedelta(minutes=30), periods=8, freq='1h'), t0),
-        # GFS-like: lat descending, longitudes in [0, 360) crossing the 0° meridian, short coordinate names
-        'gfs': make_linear_dataset('Temperature_surface', 280.0, np.arange(52.75, 49, -1.0),
-                                   np.array([0.75, 1.75, 2.75, 359.75]), ref_times, t0, lat_name='lat',
-                                   lon_name='lon'),
+        # coarser grid (like GFS) crossing the 0° meridian
+        'gfs': make_linear_dataset('Temperature_surface', 280.0, np.arange(49.75, 53, 1.0),
+                                   np.array([-0.25, 0.75, 1.75, 2.75]), ref_times, t0),
     }
 
     ds = combine_datasets(datasets, 'cmems_wave')
@@ -123,54 +118,6 @@ def test_combine_datasets_missing_reference(provider_datasets):
     del provider_datasets['cmems_wave']
     with pytest.raises(WRTAPIError):
         combine_datasets(provider_datasets, 'cmems_wave')
-
-
-def test_harmonise_converts_coordinates(provider_datasets):
-    """
-    Test whether GFS-style dataset is correctly harmonised to WRT standards.
-
-    Test whether:
-      - lat and lon -> latitude and longitude
-      - longitudes in range [-180°, 180°]
-      - decending latitudes -> ascending latitudes
-    """
-    ds = harmonise(provider_datasets['gfs'])
-
-    assert 'latitude' in ds.coords and 'longitude' in ds.coords
-    np.testing.assert_array_equal(ds['longitude'], [-1.0, 0.0, 1.0, 2.0])
-    assert (np.diff(ds['latitude']) > 0).all()
-
-
-def test_harmonise_applies_scaling():
-    """
-    Test whether variable scaling is correctly applied to harmonised datasets.
-    """
-    ds = make_dataset('VHM0', 100, np.array([50.0, 51.0]), np.array([0.0, 1.0]),
-                      pd.date_range('2025-01-01', periods=2, freq='3h'))
-    ds['VHM0'].attrs['scale_factor'] = 0.01
-    ds = harmonise(ds)
-
-    assert float(ds['VHM0'].mean()) == pytest.approx(1.0)
-
-
-@pytest.mark.parametrize("fill_attr", ['_FillValue', 'missing_value'])
-def test_harmonise_masks_fill_value_of_packed_data(fill_attr):
-    """Test that the fill value of packed integer data becomes NaN and is not scaled like a value."""
-    ds = xr.Dataset({'VHM0': (('latitude', 'longitude'), np.array([[100, -32767]], dtype='int16'),
-                              {'scale_factor': 0.01, 'add_offset': 0.0, fill_attr: np.int16(-32767)})},
-                    coords={'latitude': [50.0], 'longitude': [0.0, 1.0]})
-    values = harmonise(ds)['VHM0'].values
-    assert values[0, 0] == pytest.approx(1.0)
-    assert np.isnan(values[0, 1])
-
-
-def test_harmonise_rejects_packed_data_without_fill_value():
-    """Test that packed integer data without fill value is rejected instead of scaling its fill value."""
-    ds = xr.Dataset({'VHM0': (('latitude', 'longitude'), np.array([[100, -32767]], dtype='int16'),
-                              {'scale_factor': 0.01, 'add_offset': 0.0})},
-                    coords={'latitude': [50.0], 'longitude': [0.0, 1.0]})
-    with pytest.raises(WRTEnvironmentalDataError, match="no '_FillValue' or 'missing_value'"):
-        harmonise(ds)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

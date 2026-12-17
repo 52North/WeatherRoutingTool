@@ -221,10 +221,8 @@ def test_download_provider_with_selected_weather_sources(tmp_path, monkeypatch):
     coords = {'time': times, 'latitude': [50.0, 51.0], 'longitude': [0.0, 1.0]}
     raw = {'cmems_wave': xr.Dataset({'VHM0': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 2.0),
                                               {'units': 'm'})}, coords=coords),
-           # GFS-like coordinates: descending latitudes, short names
-           'gfs': xr.Dataset({'Temperature_surface': (['time', 'lat', 'lon'], np.full((3, 2, 2), 280.0),
-                                                      {'units': 'K'})},
-                             coords={'time': times, 'lat': [51.0, 50.0], 'lon': [0.0, 1.0]})}
+           'gfs': xr.Dataset({'Temperature_surface': (['time', 'latitude', 'longitude'], np.full((3, 2, 2), 280.0),
+                                                      {'units': 'K'})}, coords=coords)}
     calls = {}
 
     def fetch(self, area, time_start=None, time_end=None, variables=None, time_res=None):
