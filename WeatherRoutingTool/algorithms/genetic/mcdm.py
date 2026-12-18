@@ -279,7 +279,8 @@ class PymoosASF(MCDM):
         if debug:
             print(f'Original solutions: {solutions}')
 
-        self.filtered_solutions = solutions[~np.isclose(solutions[:, 0], 1000.0)]
+        valid_indices = np.flatnonzero(~np.isclose(solutions[:, 0], 1000.0))
+        self.filtered_solutions = solutions[valid_indices]
 
         if debug:
             print(f'Solutions after filtering: {self.filtered_solutions}')
@@ -298,7 +299,7 @@ class PymoosASF(MCDM):
             print(f'ASF Norm Solutions: {self.filtered_solutions}')
         best_ind = decomp.do(self.filtered_solutions, 1. / weights).argmin()
 
-        return best_ind
+        return int(valid_indices[best_ind])
 
     def get_filtered_solutions(self) -> np.ndarray:
         return self.filtered_solutions

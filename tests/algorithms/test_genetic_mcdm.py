@@ -66,3 +66,17 @@ def test_get_weigth_from_rank(rank, out, n_parts):
     mcdm = RMethod(objective_dict)
     res = mcdm.get_weigths_from_rankarr(rank_arr, n_parts)
     assert np.isclose(res, out)
+
+
+def test_pymoos_asf_returns_original_index_after_filtering_penalized_candidates():
+    from WeatherRoutingTool.algorithms.genetic.mcdm import PymoosASF
+
+    solutions = np.array([
+        [1000.0, 500.0],
+        [10.0, 200.0],
+        [20.0, 100.0],
+        [15.0, 150.0],
+    ])
+    mcdm = PymoosASF({"arrival_time": 1.0, "fuel_consumption": 1.0})
+    best_idx = mcdm.get_best_compromise(solutions)
+    assert best_idx == 3
