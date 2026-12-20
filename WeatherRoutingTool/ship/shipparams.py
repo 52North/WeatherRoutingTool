@@ -464,7 +464,7 @@ class ShipParams():
             water_temperature = self.water_temperature[idx]
             status = self.status[idx]
             message = self.message[idx]
-        except ValueError:
+        except IndexError:
             raise ValueError(
                 'Index ' + str(idx) + ' is not available for array with length ' + str(self.speed.shape[0]))
         return (fuel_rate, power, rpm, speed, r_wind, r_calm, r_waves, r_shallow, r_roughness, wave_height,
@@ -497,7 +497,7 @@ class ShipParams():
             status = self.status[idx]
             message = self.message[idx]
 
-        except ValueError:
+        except IndexError:
             raise ValueError(
                 'Index ' + str(idx) + ' is not available for array with length ' + str(self.speed.shape[0]))
 
@@ -529,31 +529,31 @@ class ShipParams():
 
     def get_reduced_2D_object(self, row_start=None, row_end=None, col_start=None, col_end=None, idxs=None):
 
-        try:
-            if idxs is None:
-                speed = self.speed[row_start:row_end, col_start:col_end]
-                fuel_rate = self.fuel_rate[row_start:row_end, col_start:col_end]
-                power = self.power[row_start:row_end, col_start:col_end]
-                rpm = self.rpm[row_start:row_end, col_start:col_end]
-                r_wind = self.r_wind[row_start:row_end, col_start:col_end]
-                r_calm = self.r_calm[row_start:row_end, col_start:col_end]
-                r_waves = self.r_waves[row_start:row_end, col_start:col_end]
-                r_shallow = self.r_shallow[row_start:row_end, col_start:col_end]
-                r_roughness = self.r_roughness[row_start:row_end, col_start:col_end]
-                wave_height = self.wave_height[row_start:row_end, col_start:col_end]
-                wave_direction = self.wave_direction[row_start:row_end, col_start:col_end]
-                wave_period = self.wave_period[row_start:row_end, col_start:col_end]
-                u_currents = self.u_currents[row_start:row_end, col_start:col_end]
-                v_currents = self.v_currents[row_start:row_end, col_start:col_end]
-                u_wind_speed = self.u_wind_speed[row_start:row_end, col_start:col_end]
-                v_wind_speed = self.v_wind_speed[row_start:row_end, col_start:col_end]
-                pressure = self.pressure[row_start:row_end, col_start:col_end]
-                air_temperature = self.air_temperature[row_start:row_end, col_start:col_end]
-                salinity = self.salinity[row_start:row_end, col_start:col_end]
-                water_temperature = self.water_temperature[row_start:row_end, col_start:col_end]
-                status = self.status[row_start:row_end, col_start:col_end]
-                message = self.message[row_start:row_end, col_start:col_end]
-            else:
+        if idxs is None:
+            speed = self.speed[row_start:row_end, col_start:col_end]
+            fuel_rate = self.fuel_rate[row_start:row_end, col_start:col_end]
+            power = self.power[row_start:row_end, col_start:col_end]
+            rpm = self.rpm[row_start:row_end, col_start:col_end]
+            r_wind = self.r_wind[row_start:row_end, col_start:col_end]
+            r_calm = self.r_calm[row_start:row_end, col_start:col_end]
+            r_waves = self.r_waves[row_start:row_end, col_start:col_end]
+            r_shallow = self.r_shallow[row_start:row_end, col_start:col_end]
+            r_roughness = self.r_roughness[row_start:row_end, col_start:col_end]
+            wave_height = self.wave_height[row_start:row_end, col_start:col_end]
+            wave_direction = self.wave_direction[row_start:row_end, col_start:col_end]
+            wave_period = self.wave_period[row_start:row_end, col_start:col_end]
+            u_currents = self.u_currents[row_start:row_end, col_start:col_end]
+            v_currents = self.v_currents[row_start:row_end, col_start:col_end]
+            u_wind_speed = self.u_wind_speed[row_start:row_end, col_start:col_end]
+            v_wind_speed = self.v_wind_speed[row_start:row_end, col_start:col_end]
+            pressure = self.pressure[row_start:row_end, col_start:col_end]
+            air_temperature = self.air_temperature[row_start:row_end, col_start:col_end]
+            salinity = self.salinity[row_start:row_end, col_start:col_end]
+            water_temperature = self.water_temperature[row_start:row_end, col_start:col_end]
+            status = self.status[row_start:row_end, col_start:col_end]
+            message = self.message[row_start:row_end, col_start:col_end]
+        else:
+            try:
                 speed = self.speed[:, idxs]
                 fuel_rate = self.fuel_rate[:, idxs]
                 power = self.power[:, idxs]
@@ -576,9 +576,9 @@ class ShipParams():
                 water_temperature = self.water_temperature[:, idxs]
                 status = self.status[:, idxs]
                 message = self.message[:, idxs]
-        except ValueError:
-            raise ValueError(
-                'Index ' + str(col_start) + ' is not available for array with length ' + str(self.speed.shape[0]))
+            except IndexError:
+                raise ValueError(
+                    'Index ' + str(idxs) + ' is not available for array with length ' + str(self.speed.shape[1]))
 
         sp = ShipParams(
             fuel_rate=fuel_rate,
