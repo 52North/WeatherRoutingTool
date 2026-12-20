@@ -146,6 +146,25 @@ class TestShip:
         assert sp_test.status == status[idx]
         assert sp_test.message == message[idx]
 
+    def test_shipparams_get_element_out_of_bounds(self):
+        sp = ShipParams.set_default_array_1D(4)
+
+        with pytest.raises(ValueError, match="Index 10 is not available for array with length 4"):
+            sp.get_element(10)
+
+    def test_shipparams_get_single_object_out_of_bounds(self):
+        sp = ShipParams.set_default_array_1D(4)
+
+        with pytest.raises(ValueError, match="Index 10 is not available for array with length 4"):
+            sp.get_single_object(10)
+
+    def test_shipparams_get_reduced_2D_object_out_of_bounds(self):
+        sp = ShipParams.set_default_array()
+        sp.define_courses(2)
+
+        with pytest.raises(ValueError, match=r"Index \[5\] is not available for array with length 3"):
+            sp.get_reduced_2D_object(idxs=[5])
+
 
 @pytest.fixture
 def valid_ship_config(data_dir):
