@@ -30,6 +30,7 @@ def problem_factory():
 
     return create_problem
 
+
 @pytest.fixture
 def mock_route_data():
     departure = datetime(2025, 4, 1, 11, 11)
@@ -44,6 +45,8 @@ def mock_route_data():
         ],
         "travel_times": np.array([10.0, 20.0]) * u.second,
     }
+
+
 @pytest.fixture
 def time_objective_for_difference(mock_route_data, monkeypatch):
     actual_arrival = (
@@ -74,8 +77,6 @@ def time_objective_for_difference(mock_route_data, monkeypatch):
     return calculate
 
 
-
-
 class TestRoutingProblemInit:
 
     def test_fixed_speed_disables_arrival_time_speed(self, problem_factory):
@@ -93,8 +94,6 @@ class TestRoutingProblemInit:
         problem = problem_factory(objectives=objectives)
 
         assert problem.objectives == objectives
-
-
 
 
 class TestGetObjectives:
@@ -143,6 +142,8 @@ class TestGetObjectives:
 
         with pytest.raises(WRTConfigError):
             problem.get_objectives({})
+
+
 class TestGetPower:
 
     def test_calculates_fuel_consumption(self, problem_factory, mock_route_data, monkeypatch):
@@ -197,6 +198,7 @@ class TestGetPower:
 
         assert result["time_obj"] == 0
         assert result["fuel_sum"] is None
+
     def test_calculates_symmetric_time_objective_for_early_arrival(
         self, problem_factory, mock_route_data, monkeypatch
     ):
@@ -224,7 +226,6 @@ class TestGetPower:
 
         expected = (1.0 / (120 ** 4)) * (1.0 ** 4)
         assert result["time_obj"] == pytest.approx(expected)
-
 
     def test_calculates_non_symmetric_time_objective_for_early_arrival(
         self, problem_factory, mock_route_data, monkeypatch
@@ -298,8 +299,6 @@ class TestGetPower:
 
         assert result == pytest.approx(100.0 / (120 ** 4))
 
-
-
     def test_uses_arrival_time_to_calculate_boat_speed(
         self, problem_factory, mock_route_data, monkeypatch
     ):
@@ -347,6 +346,8 @@ class TestGetPower:
             actual_speed.to_value(u.meter / u.second),
             [6.0, 6.0],
         )
+
+
 class TestEvaluate:
 
     def test_evaluate_sets_objectives_and_constraints(self, problem_factory, monkeypatch):
