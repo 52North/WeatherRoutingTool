@@ -9,6 +9,17 @@ import WeatherRoutingTool.algorithms.genetic.utils as gen_utils
 from WeatherRoutingTool.utils.maps import Map
 
 
+def test_downsample_dataframe_preserves_input():
+    data = pd.DataFrame({'clustered_index': [5, 6, 7], 'SOG': [4, 6, 8]}, index=[2, 4, 6])
+    original = data.copy()
+    result = unit.downsample_dataframe(data, 2)
+
+    expected = pd.DataFrame({'clustered_index': [5.5, 7.0], 'SOG': [5.0, 8.0]},
+                            index=pd.Index([0.0, 1.0], name='clustered_index'))
+    pd.testing.assert_frame_equal(result, expected)
+    pd.testing.assert_frame_equal(data, original)
+
+
 def test_get_angle_bins_2greater360():
     min_alpha = 380 * u.degree
     max_alpha = 400 * u.degree
