@@ -138,17 +138,12 @@ def cut_angles(angle_quantity):
 
 
 def downsample_dataframe(data, interval):
-    n_old_points = len(data)
-    n_new_points = int(np.ceil(n_old_points / interval))
-    indices = np.linspace(0, n_new_points - 1, n_new_points)
-    indices = np.repeat(indices, interval)
-    indices_to_cut = indices.shape[0] - n_old_points
-    if indices_to_cut != 0:
-        indices = indices[:-indices_to_cut]
+    """Average consecutive groups without modifying the input dataframe."""
+    if not isinstance(interval, (int, np.integer)) or interval <= 0:
+        raise ValueError('Interval must be a positive integer.')
 
-    data['clustered_index'] = indices.tolist()
-    resampled_data = data.groupby('clustered_index').mean()
-    return resampled_data
+    groups = pd.Index(np.arange(len(data)) // interval, name='clustered_index', dtype=float)
+    return data.groupby(groups).mean()
 
 
 def get_coord_index(start_coord, end_coord, coord_array):
