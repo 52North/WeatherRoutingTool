@@ -1,7 +1,45 @@
+import warnings
+
 import numpy as np
 import pytest
 
-from WeatherRoutingTool.algorithms.genetic.mcdm import RMethod
+from WeatherRoutingTool.algorithms.genetic.mcdm import PymoosASF, RMethod
+
+
+def test_pymoos_asf_handles_objective_with_zero_range():
+    mcdm = PymoosASF({"arrival_time": 1, "fuel_consumption": 1})
+    solutions = np.array([
+        [10.0, 300.0],
+        [10.0, 100.0],
+        [10.0, 200.0],
+    ])
+
+    with warnings.catch_warnings(record=True) as caught_warnings:
+        warnings.simplefilter("always", RuntimeWarning)
+        best_index = mcdm.get_best_compromise(solutions)
+
+    normalized_solutions = mcdm.get_filtered_solutions()
+    assert not any(issubclass(item.category, RuntimeWarning) for item in caught_warnings)
+    assert np.isfinite(normalized_solutions).all()
+    np.testing.assert_allclose(normalized_solutions[:, 0], [0.0, 0.0, 0.0])
+    np.testing.assert_allclose(normalized_solutions[:, 1], [1.0, 0.0, 0.5])
+    assert best_index == 1
+
+
+def test_pymoos_asf_handles_all_objectives_with_zero_range():
+    mcdm = PymoosASF({"arrival_time": 1, "fuel_consumption": 1})
+    solutions = np.array([
+        [10.0, 100.0],
+        [10.0, 100.0],
+        [10.0, 100.0],
+    ])
+
+    best_index = mcdm.get_best_compromise(solutions)
+
+    normalized_solutions = mcdm.get_filtered_solutions()
+    assert np.isfinite(normalized_solutions).all()
+    np.testing.assert_array_equal(normalized_solutions, np.zeros((3, 2)))
+    assert best_index == 0
 
 
 @pytest.mark.parametrize("obj_fuel,obj_time", [(1, 1), (1, 2), (2, 1)])
