@@ -291,7 +291,13 @@ class PymoosASF(MCDM):
 
         approx_ideal = self.filtered_solutions.min(axis=0)
         approx_nadir = self.filtered_solutions.max(axis=0)
-        self.filtered_solutions = (self.filtered_solutions - approx_ideal) / (approx_nadir - approx_ideal)
+        objective_range = approx_nadir - approx_ideal
+        self.filtered_solutions = np.divide(
+            self.filtered_solutions - approx_ideal,
+            objective_range,
+            out=np.zeros_like(self.filtered_solutions, dtype=float),
+            where=objective_range != 0,
+        )
 
         if debug:
             print(f'ASF Weights: {weights}')
