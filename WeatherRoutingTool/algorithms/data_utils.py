@@ -44,5 +44,7 @@ def get_speed_from_arrival_time(lons, lats, departure_time, arrival_time) -> u.Q
 
     full_travel_distance = np.sum(route_dict['dist'])
     time_diff = arrival_time - departure_time
+    if time_diff.total_seconds() <= 0:
+        raise ValueError("arrival_time must be after departure_time")
     bs = full_travel_distance / (time_diff.total_seconds() * u.second)
     return bs
