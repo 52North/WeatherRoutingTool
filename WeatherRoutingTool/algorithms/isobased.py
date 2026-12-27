@@ -1241,7 +1241,46 @@ class IsoBased(RoutingAlg):
 
         return idxs
 
-    def pruning(self, trim: bool, bins: np.ndarray) -> None:
+    @staticmethod
+    def _signed_angle_diff(angles_deg: np.ndarray, center_deg) -> np.ndarray:
+        """
+        Compute signed shortest angular differences in [-180, 180) degrees relative to a reference azimuth.
+
+        :param angles_deg: azimuth angles in degrees
+        :type angles_deg: numpy.ndarray
+        :param center_deg: reference azimuth angle in degrees
+        :type center_deg: float or astropy.units.Quantity
+        :return: signed angular offsets in degrees in [-180, 180)
+        :rtype: numpy.ndarray
+        """
+        angles_val = angles_deg.value if hasattr(angles_deg, 'value') else angles_deg
+        center_val = center_deg.value if hasattr(center_deg, 'value') else center_deg
+        center_scalar = float(np.asarray(center_val).ravel()[0])
+        return ((np.asarray(angles_val, dtype=float) - center_scalar + 180.0) % 360.0) - 180.0
+
+    @staticmethod
+    def _circular_median_deg(angles_deg: np.ndarray) -> float:
+        """
+        Compute the circular median of azimuth angles in degrees in [0, 360).
+
+        :param angles_deg: azimuth angles in degrees
+        :type angles_deg: numpy.ndarray
+        :return: circular median angle in degrees in [0, 360)
+        :rtype: float
+        """
+        angles_val = angles_deg.value if hasattr(angles_deg, 'value') else angles_deg
+        angles_arr = np.asarray(angles_val, dtype=float).ravel()
+        rad = np.deg2rad(angles_arr)
+        sin_mean = float(np.mean(np.sin(rad)))
+        cos_mean = float(np.mean(np.cos(rad)))
+        if np.isclose(sin_mean, 0.0, atol=1e-12) and np.isclose(cos_mean, 0.0, atol=1e-12):
+            circ_mean = float(angles_arr[0]) % 360.0
+        else:
+            circ_mean = float(np.rad2deg(np.arctan2(sin_mean, cos_mean))) % 360.0
+        rel_offsets = IsoBased._signed_angle_diff(angles_arr, circ_mean)
+        return float((circ_mean + np.median(rel_offsets)) % 360.0)
+
+    def pruning(self, trim: bool, bins: np.ndarray, center_angle=None) -> None:
         """
         Perform pruning.
 
@@ -1251,8 +1290,12 @@ class IsoBased(RoutingAlg):
 
         :param trim: omit bins with zero bin content for the pruning, defaults to True
         :type trim: bool, optional
-        :param bins: bin edges for the pruning
+        :param bins: bin edges for the pruning (absolute azimuths if ``center_angle`` is None, otherwise signed
+            angular offsets relative to ``center_angle``)
         :type bins: np.ndarray
+        :param center_angle: optional reference azimuth angle in degrees; when provided, candidate angles are
+            transformed into signed offsets in [-180, 180) relative to ``center_angle`` before binning
+        :type center_angle: float or astropy.units.Quantity, optional
         :raises ValueError: if no routes are available for the pruning
         :raises IndexError: if any array can not be sliced according to the indices that have been found
         """
@@ -1274,12 +1317,12 @@ class IsoBased(RoutingAlg):
 
         if prune_concept == 'larger_direction':
             logger.info('Executing larger-direction-based pruning.')
-            bin_stat, bin_edges, bin_number = self.larger_direction_based_pruning(bins)
+            bin_stat, bin_edges, bin_number = self.larger_direction_based_pruning(bins, center_angle=center_angle)
             idxs = self.get_pruned_indices_statistics(bin_stat, bin_edges, trim)
             is_pruned = True
         if prune_concept == 'courses':
             logger.info('Executing courses-based pruning.')
-            bin_stat, bin_edges, bin_number = self.courses_based_pruning(bins)
+            bin_stat, bin_edges, bin_number = self.courses_based_pruning(bins, center_angle=center_angle)
             idxs = self.get_pruned_indices_statistics(bin_stat, bin_edges, trim)
             is_pruned = True
         if prune_concept == 'branch':
@@ -1346,7 +1389,7 @@ class IsoBased(RoutingAlg):
             prune_concept = "branch"
         return prune_concept
 
-    def courses_based_pruning(self, bins: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def courses_based_pruning(self, bins: np.ndarray, center_angle=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Perform courses-based pruning
 
@@ -1354,18 +1397,29 @@ class IsoBased(RoutingAlg):
         of all courses of the route segments in the current routing step. The bin content, bin edges and the bin numbers
         are returned.
 
-        :param bins: bin edges of the histogram
+        :param bins: bin edges of the histogram (absolute azimuths if ``center_angle`` is None, otherwise signed
+            offsets relative to ``center_angle``)
         :type bins: np.ndarray
+        :param center_angle: optional reference azimuth angle in degrees for circular binning
+        :type center_angle: float or astropy.units.Quantity, optional
         :return: bin content, bin edges and bin numbers
         :rtype: tuple[np.ndarray, np.ndarray, np.ndarray]
         """
 
-        bin_stat, bin_edges, bin_number = binned_statistic(self.routing_step.get_courses().value,
+        courses = self.routing_step.get_courses().value
+        if center_angle is not None:
+            courses = self._signed_angle_diff(courses, center_angle)
+        bin_edges_in = bins.value if hasattr(bins, 'value') else bins
+        bin_stat, bin_edges, bin_number = binned_statistic(courses,
                                                            self.full_dist_traveled,
-                                                           statistic=np.nanmax, bins=bins)
+                                                           statistic=np.nanmax, bins=bin_edges_in)
         return bin_stat, bin_edges, bin_number
 
-    def larger_direction_based_pruning(self, bins: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def larger_direction_based_pruning(
+            self,
+            bins: np.ndarray,
+            center_angle=None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Perform larger-direction-based pruning.
 
@@ -1374,8 +1428,11 @@ class IsoBased(RoutingAlg):
         (argument: statistic = np.nanmax) in dependence of bins of the larger direction. The bin content, bin edges and
         the bin numbers are returned.
 
-        :param bins: bin edges of the histogram
+        :param bins: bin edges of the histogram (absolute azimuths if ``center_angle`` is None, otherwise signed
+            offsets relative to ``center_angle``)
         :type bins: np.ndarray
+        :param center_angle: optional reference azimuth angle in degrees for circular binning
+        :type center_angle: float or astropy.units.Quantity, optional
         :return: bin content, bin edges and bin numbers
         :rtype: tuple[np.ndarray, np.ndarray, np.ndarray]
         """
@@ -1384,8 +1441,11 @@ class IsoBased(RoutingAlg):
         start_lons = np.repeat(self.start_temp[1], self.lons_per_step.shape[1])
         larger_direction = geod.inverse(start_lats, start_lons, self.lats_per_step[0], self.lons_per_step[0])
         larger_direction = larger_direction['azi1']
+        if center_angle is not None:
+            larger_direction = self._signed_angle_diff(larger_direction, center_angle)
+        bin_edges_in = bins.value if hasattr(bins, 'value') else bins
         bin_stat, bin_edges, bin_number = binned_statistic(larger_direction, self.full_dist_traveled,
-                                                           statistic=np.nanmax, bins=bins)
+                                                           statistic=np.nanmax, bins=bin_edges_in)
         return bin_stat, bin_edges, bin_number
 
     def branch_based_pruning(self) -> np.ndarray:
@@ -1475,23 +1535,20 @@ class IsoBased(RoutingAlg):
             print('current temporary destination: ', self.finish_temp)
             print('mean course', new_course['azi1'])
 
-        # define pruning area
-        azi0s = np.repeat(new_course['azi1'], self.prune_segments + 1)
+        # define pruning area in signed relative offsets around the GCR azimuth to avoid 0/360 wrap-around
+        center_angle = float(np.asarray(new_course['azi1'].value).ravel()[0])
+        sector_half = float(self.prune_sector_deg_half.value)
+        bins = np.linspace(-sector_half, sector_half, self.prune_segments + 1) * u.degree
 
-        delta_hdgs = np.linspace(-self.prune_sector_deg_half, +self.prune_sector_deg_half, self.prune_segments + 1)
-
-        bins = units.cut_angles(azi0s - delta_hdgs)
-        bins = np.sort(bins)
-
-        self.pruning(trim, bins)
+        self.pruning(trim, bins, center_angle=center_angle)
 
     def pruning_headings_centered(self, trim: bool = True) -> None:
         """
         Initiate pruning with a symmetry axis that is determined from the spread of courses.
 
-        First, the symmetry axis for the binning of the pruning is determined as the median of the courses of
-        all route segments from the current routing step. Bins are centered around this symmetry axis and the resulting
-        binning is fed into the function 'pruning' for further evaluation.
+        First, the symmetry axis for the binning of the pruning is determined as the circular median of the azimuths
+        from the current route endpoints towards the (temporary) destination. Bins are defined as signed angular
+        offsets around this symmetry axis and passed to ``pruning`` to avoid 0/360 degree wrap-around artifacts.
 
         :param trim: omit bins with zero bin content for the pruning, defaults to True
         :type trim: bool, optional
@@ -1504,13 +1561,17 @@ class IsoBased(RoutingAlg):
 
         # propagate current end points towards temporary destination
         non_zero_idxs = np.where(self.full_dist_traveled != 0)[0]
+        if non_zero_idxs.size == 0:
+            logger.error(' All pruning segments fully constrained for step ' + str(self.count) + '!')
+            self.status.set_error_str('pruning_error')
+            return
         cat_lats = self.lats_per_step[0][non_zero_idxs]
         cat_lons = self.lons_per_step[0][non_zero_idxs]
         new_finish_one = np.repeat(self.finish_temp[0], cat_lats.shape[0])
         new_finish_two = np.repeat(self.finish_temp[1], cat_lats.shape[0])
 
         new_course = geod.inverse(cat_lats, cat_lons, new_finish_one, new_finish_two)
-        mean_course = np.median(new_course['azi1']) * u.degree
+        mean_course = self._circular_median_deg(new_course['azi1'])
 
         '''
         if debug:
@@ -1524,17 +1585,15 @@ class IsoBased(RoutingAlg):
                                       mean_course + self.prune_sector_deg_half, 1000000)
         '''
 
-        # define pruning area
-        bins = units.get_angle_bins(mean_course - self.prune_sector_deg_half,
-                                    mean_course + self.prune_sector_deg_half, self.prune_segments + 1)
-
-        bins = np.sort(bins)
+        # define pruning area in signed relative offsets around mean_course to avoid 0/360 wrap-around
+        sector_half = float(self.prune_sector_deg_half.value)
+        bins = np.linspace(-sector_half, sector_half, self.prune_segments + 1) * u.degree
 
         # ToDo: use logger.debug and args.debug
         if debug:
             print('bins: ', bins)
 
-        self.pruning(trim, bins)
+        self.pruning(trim, bins, center_angle=mean_course)
 
     def define_courses_per_step(self):
         self.define_courses()
