@@ -495,3 +495,76 @@ def test_twopoint_crossover_speed(plt, isofuel_single_route_config, constraint_l
 
     pyplot.tight_layout()
     plt.saveas = "test_twopoint_crossover_speed.png"
+
+
+class RecordingPatcher(PatcherBase):
+    """Patcher that connects src and dst with their midpoint and records every call."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    def patch(self, src, dst, departure_time=None):
+        self.calls.append((tuple(src), tuple(dst)))
+        mid = (np.asarray(src) + np.asarray(dst)) / 2
+        return np.array([src, mid, dst])
+
+
+def get_repair_test_route():
+    return np.array([
+        [35.5, 22.0, 10.0],
+        [35.5, 23.0, 10.0],
+        [35.4, 24.5, 10.0],
+        [34.8, 25.0, 10.0],
+    ])
+
+
+def test_constraint_violation_repair_trailing_constraint(isofuel_single_route_config):
+    # the constrained area starts at rt[1] and reaches the destination
+    rt = get_repair_test_route()
+    patcher = RecordingPatcher()
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraints_list=None)
+
+    new_route = repair.repair_single_route(rt, patcher, [False, True, True])
+
+    assert patcher.calls == [(tuple(rt[1]), tuple(rt[3]))]
+    # rt[2] lies inside the constrained area and is replaced by the patched waypoints
+    assert not any(np.array_equal(wp, rt[2]) for wp in new_route)
+    np.testing.assert_array_equal(new_route[0], rt[0])
+    np.testing.assert_array_equal(new_route[-3:], patcher.patch(rt[1], rt[3]))
+
+
+def test_constraint_violation_repair_all_constrained(isofuel_single_route_config):
+    rt = get_repair_test_route()
+    patcher = RecordingPatcher()
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraints_list=None)
+
+    new_route = repair.repair_single_route(rt, patcher, [True, True, True])
+
+    assert patcher.calls == [(tuple(rt[0]), tuple(rt[3]))]
+    np.testing.assert_array_equal(new_route[0], rt[0])
+    np.testing.assert_array_equal(new_route[-1], rt[3])
+
+
+def test_constraint_violation_repair_interior_constraint_unchanged(isofuel_single_route_config):
+    # a constrained area in the middle of the route is patched between rt[1] and rt[2] as before
+    rt = get_repair_test_route()
+    patcher = RecordingPatcher()
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraints_list=None)
+
+    new_route = repair.repair_single_route(rt, patcher, [False, True, False])
+
+    assert patcher.calls == [(tuple(rt[1]), tuple(rt[2]))]
+    expected = np.concatenate([rt[[0, 1]], patcher.patch(rt[1], rt[2]), rt[[3]]])
+    np.testing.assert_array_equal(new_route, expected)
+
+
+def test_constraint_violation_repair_no_constraint(isofuel_single_route_config):
+    rt = get_repair_test_route()
+    patcher = RecordingPatcher()
+    repair = ConstraintViolationRepair(isofuel_single_route_config, constraints_list=None)
+
+    new_route = repair.repair_single_route(rt, patcher, [False, False, False])
+
+    assert patcher.calls == []
+    np.testing.assert_array_equal(new_route, rt)
