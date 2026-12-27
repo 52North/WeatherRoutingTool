@@ -7,9 +7,12 @@ from astropy import units as u
 from geovectorslib import geod
 
 import WeatherRoutingTool.utils.formatting as form
-from WeatherRoutingTool.algorithms.isobased import RoutingStep
-from WeatherRoutingTool.config import set_up_logging
-from WeatherRoutingTool.constraints.constraints import LandCrossing
+from WeatherRoutingTool.algorithms.isobased import IsoBased, RoutingStep
+from WeatherRoutingTool.algorithms.isofuel import IsoFuel
+from WeatherRoutingTool.config import Config, set_up_logging
+from WeatherRoutingTool.constraints.constraints import ConstraintPars, ConstraintsList, LandCrossing
+from WeatherRoutingTool.ship.ship import ConstantFuelBoat
+from WeatherRoutingTool.ship.ship_config import ShipConfig
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
 set_up_logging()
@@ -600,3 +603,196 @@ def test_routing_step_update_end_step():
     assert np.array_equal(rs.lats[0], lats_start)
     assert np.array_equal(rs.lons[0], lons_start)
     assert np.array_equal(rs.courses, courses_start)
+
+
+def test_signed_angle_diff_wraps_across_north():
+    angles = np.array([0.0, 358.0, 2.0, 180.0, 273.0, 95.0])
+    assert np.allclose(
+        IsoBased._signed_angle_diff(angles, 4.0),
+        np.array([-4.0, -6.0, -2.0, 176.0, -91.0, 91.0]),
+    )
+    assert np.allclose(
+        IsoBased._signed_angle_diff(np.array([359.0, 0.0, 1.0]), 0.0),
+        np.array([-1.0, 0.0, 1.0]),
+    )
+    assert np.allclose(
+        IsoBased._signed_angle_diff(np.array([356.0, 0.0, 2.0]), 358.0),
+        np.array([-2.0, 2.0, 4.0]),
+    )
+
+
+def test_circular_median_deg_wraps_across_north():
+    assert IsoBased._circular_median_deg(np.array([354.0, 357.0, 359.0, 1.0, 3.0, 6.0])) == pytest.approx(0.0)
+    assert IsoBased._circular_median_deg(np.array([355.0, 358.0, 1.0, 2.0, 50.0])) == pytest.approx(1.0)
+    assert IsoBased._circular_median_deg(np.array([170.0, 175.0, 180.0, 182.0, 195.0])) == pytest.approx(180.0)
+
+
+@pytest.mark.parametrize("prune_groups", ["courses", "larger_direction"])
+def test_pruning_gcr_centered_retains_north_and_excludes_south(isobased_algorithm, prune_groups):
+    start = (20.0, -40.0)
+    finish = (25.0, -39.6)
+    gcr_azi, gcr_dist = isobased_algorithm.calculate_gcr(start, finish)
+    isobased_algorithm.start = start
+    isobased_algorithm.start_temp = start
+    isobased_algorithm.finish = finish
+    isobased_algorithm.finish_temp = finish
+    isobased_algorithm.gcr_course = gcr_azi * u.degree
+    isobased_algorithm.gcr_course_temp = gcr_azi * u.degree
+    isobased_algorithm.gcr_dist = gcr_dist
+    isobased_algorithm.set_pruning_settings(
+        sector_deg_half=91,
+        seg=20,
+        prune_groups=prune_groups,
+        prune_symmetry_axis="gcr",
+    )
+
+    courses_deg = np.array([0.0, 358.0, 2.0, 180.0])
+    dists = np.array([1000.0, 990.0, 980.0, 500.0])
+    moved = geod.direct(
+        np.full(4, start[0]),
+        np.full(4, start[1]),
+        courses_deg,
+        np.full(4, 100000.0),
+    )
+    end_lats = moved["lat2"]
+    end_lons = moved["lon2"]
+
+    isobased_algorithm.lats_per_step = np.array([end_lats])
+    isobased_algorithm.lons_per_step = np.array([end_lons])
+    isobased_algorithm.course_per_step = np.array([courses_deg]) * u.degree
+    isobased_algorithm.dist_per_step = np.array([dists]) * u.meter
+    isobased_algorithm.absolutefuel_per_step = np.zeros((1, 4)) * u.kg
+    isobased_algorithm.starttime_per_step = np.full((1, 4), datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.shipparams_per_step.define_courses(3)
+    isobased_algorithm.full_dist_traveled = dists
+    isobased_algorithm.full_time_traveled = np.zeros(4) * u.s
+    isobased_algorithm.time = np.full(4, datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.routing_step.init_step(
+        lats_start=np.full(4, start[0]),
+        lons_start=np.full(4, start[1]),
+        courses=courses_deg * u.degree,
+        time=np.full(4, datetime(2025, 4, 1, 11, 11)),
+    )
+
+    isobased_algorithm.pruning_gcr_centered(trim=True)
+
+    assert isobased_algorithm.status.error == "no_error"
+    assert 1000.0 in isobased_algorithm.full_dist_traveled
+    assert 500.0 not in isobased_algorithm.full_dist_traveled
+
+
+def test_pruning_headings_centered_northward_straddling_zero(isobased_algorithm):
+    start = (20.0, -40.0)
+    finish = (25.0, -40.0)
+    gcr_azi, gcr_dist = isobased_algorithm.calculate_gcr(start, finish)
+    isobased_algorithm.start = start
+    isobased_algorithm.start_temp = start
+    isobased_algorithm.finish = finish
+    isobased_algorithm.finish_temp = finish
+    isobased_algorithm.gcr_course = gcr_azi * u.degree
+    isobased_algorithm.gcr_course_temp = gcr_azi * u.degree
+    isobased_algorithm.gcr_dist = gcr_dist
+    isobased_algorithm.set_pruning_settings(
+        sector_deg_half=91,
+        seg=20,
+        prune_groups="larger_direction",
+        prune_symmetry_axis="headings_based",
+    )
+
+    # Bearings from start straddle 0/360 deg so azimuths to finish also straddle True North.
+    bearings_deg = np.array([354.0, 357.0, 359.0, 1.0, 3.0, 6.0])
+    n_routes = bearings_deg.shape[0]
+    moved = geod.direct(
+        np.full(n_routes, start[0]),
+        np.full(n_routes, start[1]),
+        bearings_deg,
+        np.full(n_routes, 100000.0),
+    )
+    end_lats = moved["lat2"]
+    end_lons = moved["lon2"]
+    dists = np.array([1000.0, 1010.0, 1020.0, 1030.0, 1015.0, 1005.0])
+
+    isobased_algorithm.lats_per_step = np.array([end_lats])
+    isobased_algorithm.lons_per_step = np.array([end_lons])
+    isobased_algorithm.course_per_step = np.array([bearings_deg]) * u.degree
+    isobased_algorithm.dist_per_step = np.array([dists]) * u.meter
+    isobased_algorithm.absolutefuel_per_step = np.zeros((1, n_routes)) * u.kg
+    isobased_algorithm.starttime_per_step = np.full((1, n_routes), datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.shipparams_per_step.define_courses(n_routes - 1)
+    isobased_algorithm.full_dist_traveled = dists
+    isobased_algorithm.full_time_traveled = np.zeros(n_routes) * u.s
+    isobased_algorithm.time = np.full(n_routes, datetime(2025, 4, 1, 11, 11))
+    isobased_algorithm.routing_step.init_step(
+        lats_start=np.full(n_routes, start[0]),
+        lons_start=np.full(n_routes, start[1]),
+        courses=bearings_deg * u.degree,
+        time=np.full(n_routes, datetime(2025, 4, 1, 11, 11)),
+    )
+
+    isobased_algorithm.pruning_headings_centered(trim=True)
+
+    assert isobased_algorithm.status.error == "no_error"
+    assert len(isobased_algorithm.full_dist_traveled) > 0
+    assert 1030.0 in isobased_algorithm.full_dist_traveled
+
+
+def test_pruning_headings_centered_all_constrained_sets_pruning_error(isobased_algorithm):
+    isobased_algorithm.full_dist_traveled = np.zeros(4)
+    isobased_algorithm.pruning_headings_centered(trim=True)
+    assert isobased_algorithm.status.error == "pruning_error"
+
+
+@pytest.mark.parametrize("prune_symmetry_axis", ["gcr", "headings_based"])
+@pytest.mark.parametrize("prune_groups", ["larger_direction", "courses"])
+@pytest.mark.parametrize(
+    "default_route",
+    [
+        [20.0, -40.0, 25.0, -40.0],   # Due North (0 deg)
+        [20.0, -40.0, 25.0, -39.6],   # NNE (~4 deg)
+        [20.0, -40.0, 25.0, -40.4],   # NNW (~356 deg)
+        [25.0, -40.0, 20.0, -40.0],   # Due South (180 deg)
+    ],
+)
+def test_isofuel_northward_routing_matches_southward_symmetry(
+    tmp_path, prune_symmetry_axis, prune_groups, default_route
+):
+    cfg = Config.assign_config(init_mode="from_dict", config_dict={
+        "ALGORITHM_TYPE": "isofuel",
+        "BOAT_TYPE": "direct_power_method",
+        "BOAT_SPEED": 6.0,
+        "CONSTRAINTS_LIST": ["land_crossing_global_land_mask"],
+        "DEFAULT_ROUTE": default_route,
+        "DEFAULT_MAP": [10.0, -55.0, 45.0, -25.0],
+        "DEPARTURE_TIME": "2023-06-01T00:00Z",
+        "DELTA_FUEL": 3000,
+        "ISOCHRONE_MAX_ROUTING_STEPS": 40,
+        "ISOCHRONE_PRUNE_SECTOR_DEG_HALF": 91,
+        "ISOCHRONE_PRUNE_SEGMENTS": 20,
+        "ISOCHRONE_PRUNE_SYMMETRY_AXIS": prune_symmetry_axis,
+        "ISOCHRONE_PRUNE_GROUPS": prune_groups,
+        "ROUTER_HDGS_SEGMENTS": 30,
+        "ROUTER_HDGS_INCREMENTS_DEG": 6,
+        "ROUTE_PATH": str(tmp_path),
+        "WEATHER_DATA": "nonexistent_weather.nc",
+        "DEPTH_DATA": "nonexistent_depth.nc",
+    })
+    ship_cfg = ShipConfig.assign_config(init_mode="from_dict", config_dict={
+        "BOAT_FUEL_RATE": 0.5,
+        "BOAT_BREADTH": 32.0,
+        "BOAT_HBR": 30.0,
+        "BOAT_LENGTH": 180.0,
+        "BOAT_SMCR_POWER": 6502.0,
+        "BOAT_SMCR_SPEED": 6.0,
+    })
+    boat = ConstantFuelBoat(ship_cfg)
+    cl = ConstraintsList(ConstraintPars())
+    cl.add_neg_constraint(LandCrossing())
+
+    alg = IsoFuel(cfg)
+    alg.clear_figure_path()
+    route = alg.execute_routing(boat, None, cl)
+
+    assert alg.status.error == "no_error"
+    assert route.get_full_dist().value / float(alg.gcr_dist[0]) < 1.001
