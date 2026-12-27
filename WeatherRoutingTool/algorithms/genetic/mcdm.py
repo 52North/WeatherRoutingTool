@@ -67,6 +67,7 @@ class RMethod(MCDM):
     def rank_solutions(self, obj: np.ndarray, dec: bool = False) -> np.ndarray:
         """
         Ranks array content according to increasing (dec = False) or decreasing (dec = True) values.
+        Tied values receive the mean of their one-based ranks. Missing values rank last.
 
         :param obj: Array to be ranked.
         :type obj: numpy.ndarray
@@ -76,12 +77,7 @@ class RMethod(MCDM):
         :return: array of ranks
         :rtype: numpy.ndarray
         """
-        rank_ind = np.argsort(obj)
-        if dec:
-            rank_ind = rank_ind[::-1]
-        rank = np.argsort(rank_ind)
-        rank = rank + 1
-        return rank
+        return pd.Series(obj).rank(method="average", ascending=not dec, na_option="bottom").to_numpy()
 
     def get_composite_weight(self, sol_weight_list: list[np.ndarray], obj_weight_list: list[float]) -> np.ndarray:
         """
@@ -127,7 +123,7 @@ class RMethod(MCDM):
         :param solutions: 2D array of objective values where rows are alternative solutions and columns are
           objective values.
         :type solutions: numpy.ndarray
-        :return: The index of the optimal solution in the provided array.
+        :return: The first index with the highest composite weight.
         :rtype: int
         """
         debug = False
@@ -173,7 +169,7 @@ class RMethod(MCDM):
             obj_weight_list=obj_weight_list,
         )
         rmethod_table['composite_rank'] = self.rank_solutions(rmethod_table['composite_weight'], True)
-        best_ind = np.argmax(rmethod_table['composite_rank'].to_numpy())
+        best_ind = np.argmin(rmethod_table['composite_rank'].to_numpy())
 
         if debug:
             print('rmethod table:', rmethod_table)
