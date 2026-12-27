@@ -129,6 +129,9 @@ class ConstraintViolationRepair(RepairBase):
               Thus, the patcher is called to connect the last valid waypoint to the current starting point of the route
               segment. The resulting route segment and the last waypoint of the current segment are added to
               ``output_route_segs``.
+            - If the last segment is constrained, the constrained area reaches the destination. Thus, the patcher is
+              called to connect the last valid waypoint to the destination and the resulting route segment is added
+              to ``output_route_segs``.
 
 
         :params rt: Route to be repaired.
@@ -187,7 +190,12 @@ class ConstraintViolationRepair(RepairBase):
                 # currently passing constrained area
                 on_constraint = True
                 if seg_i == len(constrained) - 1:
-                    output_route_segs.append([rt[seg_end]])
+                    # constrained area reaches the destination -> call patcher up to the destination
+                    _r = patchfn.patch(rt[prev_seg_end], rt[seg_end], self.config.DEPARTURE_TIME)
+                    if debug:
+                        print(' adding _r: ', _r)
+
+                    output_route_segs.append(_r)
 
         output_route = np.concatenate(output_route_segs, axis=0)
         if debug:
