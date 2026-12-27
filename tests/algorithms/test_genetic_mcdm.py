@@ -66,3 +66,51 @@ def test_get_weigth_from_rank(rank, out, n_parts):
     mcdm = RMethod(objective_dict)
     res = mcdm.get_weigths_from_rankarr(rank_arr, n_parts)
     assert np.isclose(res, out)
+
+
+@pytest.mark.parametrize("values,ascending,descending", [
+    ([10, 10, 20], [1.5, 1.5, 3], [2.5, 2.5, 1]),
+    ([30, 10, 30, 10, 20], [4.5, 1.5, 4.5, 1.5, 3], [1.5, 4.5, 1.5, 4.5, 3]),
+    ([10, 10, 10], [2, 2, 2], [2, 2, 2]),
+    ([30, 10, 20], [3, 1, 2], [1, 3, 2]),
+    ([10, np.nan, 10], [1.5, 3, 1.5], [1.5, 3, 1.5]),
+])
+def test_rank_solutions(values, ascending, descending):
+    method = RMethod({"arrival_time": 1.5, "fuel_consumption": 1.5})
+    values = np.array(values)
+
+    np.testing.assert_array_equal(method.rank_solutions(values), ascending)
+    np.testing.assert_array_equal(method.rank_solutions(values, dec=True), descending)
+
+
+def test_tied_solutions_share_weights():
+    method = RMethod({"arrival_time": 1.5, "fuel_consumption": 1.5})
+    ranks = method.rank_solutions(np.array([10., 20., 10.]))
+    weights = method.get_weigths_from_rankarr(ranks, len(ranks))
+
+    np.testing.assert_allclose(weights, [0.376712, 0.246575, 0.376712], atol=1e-6)
+
+
+@pytest.mark.parametrize("order", [
+    [0, 1, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+])
+def test_best_compromise_follows_highest_composite_weight(order):
+    method = RMethod({"arrival_time": 1.5, "fuel_consumption": 1.5})
+    solutions = np.array([[10., 30.], [20., 20.], [30., 10.]])
+    best = method.get_best_compromise(solutions[order])
+
+    assert order[best] == 1
+
+
+def test_best_compromise_returns_first_of_tied_winners():
+    method = RMethod({"arrival_time": 1.5, "fuel_consumption": 1.5})
+    solutions = np.array([
+        [10., 30.],
+        [20., 20.],
+        [20., 20.],
+        [30., 10.]
+    ])
+
+    assert method.get_best_compromise(solutions) == 1
