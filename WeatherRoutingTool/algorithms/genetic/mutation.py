@@ -546,16 +546,17 @@ class RandomWalkMutation(MutationConstraintRejection):
         return lat2, lon2, speed
 
     def mutate(self, problem, rt, **kw):
+        rt_new = copy.deepcopy(rt)
         for _ in range(self.n_updates):
-            rindex = self.rng.integers(1, rt.shape[0] - 1)
-            p1 = rt[rindex]
+            rindex = self.rng.integers(1, rt_new.shape[0] - 1)
+            p1 = rt_new[rindex]
 
             p2 = self.random_walk(
                 point=p1,
                 dist=self.dist,
                 bearing=self.rng.choice([45, 135, 225, 315]), )
-            rt[rindex] = p2
-        return rt
+            rt_new[rindex] = p2
+        return rt_new
 
 
 class RandomPercentageChangeSpeedMutation(MutationConstraintRejection):
@@ -576,21 +577,22 @@ class RandomPercentageChangeSpeedMutation(MutationConstraintRejection):
         self.change_percent_max = 0.2
 
     def mutate(self, problem, rt, **kw):
+        rt_new = copy.deepcopy(rt)
         try:
-            indices = self.rng.choice(rt.shape[0] - 1, size=self.n_updates, replace=False)
+            indices = self.rng.choice(rt_new.shape[0] - 1, size=self.n_updates, replace=False)
         except ValueError:
-            indices = range(0, rt.shape[0] - 1)
+            indices = range(0, rt_new.shape[0] - 1)
         ops = (add, sub)
         for i in indices:
             op = ops[self.rng.integers(0, len(ops))]
             change_percent = self.rng.uniform(0.0, self.change_percent_max)
-            new = op(rt[i][2], change_percent * rt[i][2])
+            new = op(rt_new[i][2], change_percent * rt_new[i][2])
             if new < self.config.BOAT_SPEED_BOUNDARIES[0]:
                 new = self.config.BOAT_SPEED_BOUNDARIES[0]
             elif new > self.config.BOAT_SPEED_BOUNDARIES[1]:
                 new = self.config.BOAT_SPEED_BOUNDARIES[1]
-            rt[i][2] = new
-        return rt
+            rt_new[i][2] = new
+        return rt_new
 
 
 class GaussianSpeedMutation(MutationConstraintRejection):
