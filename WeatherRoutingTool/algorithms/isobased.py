@@ -372,7 +372,7 @@ class IsoBased(RoutingAlg):
     :param finish_temp: temporary arrival point considering intermediate waypoints
     :type finish_temp: tuple (lat, lon)
     :param grc_course_temp: course of grand circle route towards temporary arrival point
-    :type gcr_course_temp: tuple
+    :type gcr_course_temp: u.Quantity
 
     :param lats_per_step: latitudes per routing step and test route
     :type lats_per_step: (M,N) np.ndarray N=courses+1, M=steps (M decreasing)
@@ -440,7 +440,7 @@ class IsoBased(RoutingAlg):
 
     start_temp: tuple  # temporary starting point considering intermediate waypoints
     finish_temp: tuple  # temporary arrival point considering intermediate waypoints
-    gcr_course_temp: tuple  # course of grand circle route towards temporary arrival point
+    gcr_course_temp: u.Quantity  # course of grand circle route towards temporary arrival point
 
     # (M,N) arrays to store routing history per routing step: N=courses+1, M=steps (M decreasing)
     lats_per_step: np.ndarray  # latitudes
@@ -802,7 +802,8 @@ class IsoBased(RoutingAlg):
         constraints_list.reached_positive()
         self.finish_temp = constraints_list.get_current_destination()
         self.start_temp = constraints_list.get_current_start()
-        self.gcr_course_temp = self.calculate_gcr(self.start_temp, self.finish_temp) * u.degree
+        gcr_course_temp, _ = self.calculate_gcr(self.start_temp, self.finish_temp)
+        self.gcr_course_temp = gcr_course_temp * u.degree
         self.status.update_state("routing")
 
         logger.info('Initiating routing for next segment going from ' + str(self.start_temp) + ' to ' + str(
@@ -1879,7 +1880,8 @@ class IsoBased(RoutingAlg):
         constraint_list.init_positive_lists(self.start, self.finish)
         self.finish_temp = constraint_list.get_current_destination()
         self.start_temp = constraint_list.get_current_start()
-        self.gcr_course_temp = self.calculate_gcr(self.start_temp, self.finish_temp) * u.degree
+        gcr_course_temp, _ = self.calculate_gcr(self.start_temp, self.finish_temp)
+        self.gcr_course_temp = gcr_course_temp * u.degree
 
         logger.info('Currently going from')
         logger.info(self.start_temp)

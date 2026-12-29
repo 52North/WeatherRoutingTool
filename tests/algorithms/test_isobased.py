@@ -9,7 +9,7 @@ from geovectorslib import geod
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.algorithms.isobased import RoutingStep
 from WeatherRoutingTool.config import set_up_logging
-from WeatherRoutingTool.constraints.constraints import LandCrossing
+from WeatherRoutingTool.constraints.constraints import LandCrossing, PositiveConstraintPoint
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
 set_up_logging()
@@ -600,3 +600,119 @@ def test_routing_step_update_end_step():
     assert np.array_equal(rs.lats[0], lats_start)
     assert np.array_equal(rs.lons[0], lons_start)
     assert np.array_equal(rs.courses, courses_start)
+
+
+def test_check_for_positive_constraints_unpacks_gcr_course_temp(isobased_algorithm, constraint_list):
+    start = (38.192, 13.392)
+    waypoint = (40.0, 8.0)
+    finish = (41.349, 2.188)
+
+    isobased_algorithm.start = start
+    isobased_algorithm.finish = finish
+    constraint_list.add_pos_constraint(PositiveConstraintPoint(*waypoint))
+
+    isobased_algorithm.check_for_positive_constraints(constraint_list)
+
+    expected_azi, _ = isobased_algorithm.calculate_gcr(start, waypoint)
+    assert isobased_algorithm.start_temp == start
+    assert isobased_algorithm.finish_temp == waypoint
+    assert isobased_algorithm.gcr_course_temp.unit == u.degree
+    assert isobased_algorithm.gcr_course_temp.shape == isobased_algorithm.gcr_course.shape
+    assert np.allclose(isobased_algorithm.gcr_course_temp.value, expected_azi)
+
+
+def test_depart_from_waypoint_unpacks_gcr_course_temp(isobased_algorithm, constraint_list):
+    start = (38.192, 13.392)
+    waypoint = (40.0, 8.0)
+    finish = (41.349, 2.188)
+
+    isobased_algorithm.figure_path = None
+    isobased_algorithm.start = start
+    isobased_algorithm.finish = finish
+    isobased_algorithm.define_courses()
+    isobased_algorithm.lats_per_step = np.array([[waypoint[0]]])
+    isobased_algorithm.lons_per_step = np.array([[waypoint[1]]])
+    isobased_algorithm.course_per_step = np.array([[0]]) * u.degree
+    isobased_algorithm.dist_per_step = np.array([[0]]) * u.meter
+    isobased_algorithm.starttime_per_step = np.array([[isobased_algorithm.departure_time]])
+    isobased_algorithm.absolutefuel_per_step = np.array([[0]]) * u.kg
+    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+
+    constraint_list.add_pos_constraint(PositiveConstraintPoint(*waypoint))
+    isobased_algorithm.check_for_positive_constraints(constraint_list)
+    isobased_algorithm.depart_from_waypoint(constraint_list)
+
+    expected_azi, _ = isobased_algorithm.calculate_gcr(waypoint, finish)
+    assert isobased_algorithm.start_temp == waypoint
+    assert isobased_algorithm.finish_temp == finish
+    assert isobased_algorithm.gcr_course_temp.unit == u.degree
+    assert isobased_algorithm.gcr_course_temp.shape == isobased_algorithm.gcr_course.shape
+    assert np.allclose(isobased_algorithm.gcr_course_temp.value, expected_azi)
+
+
+def test_pruning_gcr_centered_with_positive_constraint(isobased_algorithm, constraint_list):
+    start = (38.192, 13.392)
+    waypoint = (40.0, 8.0)
+    finish = (41.349, 2.188)
+
+    isobased_algorithm.start = start
+    isobased_algorithm.finish = finish
+    isobased_algorithm.set_pruning_settings(
+        sector_deg_half=90,
+        seg=4,
+        prune_groups='courses',
+        prune_symmetry_axis='gcr'
+    )
+    constraint_list.add_pos_constraint(PositiveConstraintPoint(*waypoint))
+    isobased_algorithm.check_for_positive_constraints(constraint_list)
+
+    expected_azi = isobased_algorithm.gcr_course_temp.value[0]
+    p_winner = geod.direct([start[0]], [start[1]], [expected_azi + 5], [100000])
+    p_shorter = geod.direct([start[0]], [start[1]], [expected_azi + 10], [50000])
+    lats = np.array([p_winner['lat2'][0], p_shorter['lat2'][0]])
+    lons = np.array([p_winner['lon2'][0], p_shorter['lon2'][0]])
+    courses = np.array([expected_azi + 5, expected_azi + 10]) * u.degree
+
+    isobased_algorithm.lats_per_step = np.array([lats])
+    isobased_algorithm.lons_per_step = np.array([lons])
+    isobased_algorithm.course_per_step = np.array([courses.value]) * u.degree
+    isobased_algorithm.dist_per_step = np.array([[100000.0, 50000.0]]) * u.meter
+    isobased_algorithm.full_dist_traveled = np.array([100000.0, 50000.0])
+    isobased_algorithm.full_time_traveled = np.array([10000.0, 10000.0]) * u.s
+    isobased_algorithm.time = np.array([isobased_algorithm.departure_time, isobased_algorithm.departure_time])
+    isobased_algorithm.routing_step.init_step(
+        lats_start=np.array([start[0], start[0]]),
+        lons_start=np.array([start[1], start[1]]),
+        courses=courses,
+        time=isobased_algorithm.time
+    )
+    isobased_algorithm.shipparams_per_step = ShipParams.set_default_array()
+    isobased_algorithm.shipparams_per_step.speed = np.array([[5.0, 5.0]]) * u.meter / u.second
+    isobased_algorithm.shipparams_per_step.fuel_rate = np.array([[1.0, 1.0]]) * u.kg / u.second
+    isobased_algorithm.shipparams_per_step.power = np.array([[1.0, 1.0]]) * u.Watt
+    isobased_algorithm.shipparams_per_step.rpm = np.array([[1.0, 1.0]]) * u.Hz
+    isobased_algorithm.shipparams_per_step.r_calm = np.array([[0.0, 0.0]]) * u.newton
+    isobased_algorithm.shipparams_per_step.r_wind = np.array([[0.0, 0.0]]) * u.newton
+    isobased_algorithm.shipparams_per_step.r_waves = np.array([[0.0, 0.0]]) * u.newton
+    isobased_algorithm.shipparams_per_step.r_shallow = np.array([[0.0, 0.0]]) * u.newton
+    isobased_algorithm.shipparams_per_step.r_roughness = np.array([[0.0, 0.0]]) * u.newton
+    isobased_algorithm.shipparams_per_step.wave_height = np.array([[0.0, 0.0]]) * u.meter
+    isobased_algorithm.shipparams_per_step.wave_direction = np.array([[0.0, 0.0]]) * u.radian
+    isobased_algorithm.shipparams_per_step.wave_period = np.array([[0.0, 0.0]]) * u.second
+    isobased_algorithm.shipparams_per_step.u_currents = np.array([[0.0, 0.0]]) * u.meter / u.second
+    isobased_algorithm.shipparams_per_step.v_currents = np.array([[0.0, 0.0]]) * u.meter / u.second
+    isobased_algorithm.shipparams_per_step.u_wind_speed = np.array([[0.0, 0.0]]) * u.meter / u.second
+    isobased_algorithm.shipparams_per_step.v_wind_speed = np.array([[0.0, 0.0]]) * u.meter / u.second
+    isobased_algorithm.shipparams_per_step.pressure = np.array([[0.0, 0.0]]) * u.kg / u.meter / u.second ** 2
+    isobased_algorithm.shipparams_per_step.air_temperature = np.array([[0.0, 0.0]]) * u.deg_C
+    isobased_algorithm.shipparams_per_step.salinity = np.array([[0.0, 0.0]]) * u.dimensionless_unscaled
+    isobased_algorithm.shipparams_per_step.water_temperature = np.array([[0.0, 0.0]]) * u.deg_C
+    isobased_algorithm.shipparams_per_step.status = np.array([[0, 0]])
+    isobased_algorithm.shipparams_per_step.message = np.array([['', '']])
+
+    isobased_algorithm.pruning_gcr_centered(trim=True)
+
+    assert isobased_algorithm.status.error != 'pruning_error'
+    assert isobased_algorithm.lats_per_step.shape[1] == 1
+    assert np.isclose(isobased_algorithm.full_dist_traveled[0], 100000.0)
+    assert np.isclose(isobased_algorithm.course_per_step[0, 0].value, expected_azi + 5)
