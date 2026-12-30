@@ -8,12 +8,14 @@ import numpy as np
 import matplotlib.pyplot as pyplot
 import pytest
 from astropy import units as u
+from pymoo.core.population import Population
 
 import WeatherRoutingTool.algorithms.genetic.utils as utils
 import WeatherRoutingTool.utils.graphics as graphics
 from WeatherRoutingTool.algorithms.genetic import Genetic
 from WeatherRoutingTool.utils.errors import GeneticOptimisationError, WRTErrorCodes
-from WeatherRoutingTool.algorithms.genetic.crossover import SinglePointCrossover, SpeedCrossover, TwoPointCrossoverSpeed
+from WeatherRoutingTool.algorithms.genetic.crossover import CrossoverFactory, SinglePointCrossover, SpeedCrossover, \
+    TwoPointCrossoverSpeed
 from WeatherRoutingTool.algorithms.genetic.patcher import PatcherBase, GreatCircleRoutePatcher, IsofuelPatcher, \
     GreatCircleRoutePatcherSingleton, IsofuelPatcherSingleton, PatchFactory
 from WeatherRoutingTool.algorithms.genetic.population import IsoFuelPopulation, FromGeojsonPopulation
@@ -495,3 +497,45 @@ def test_twopoint_crossover_speed(plt, isofuel_single_route_config, constraint_l
 
     pyplot.tight_layout()
     plt.saveas = "test_twopoint_crossover_speed.png"
+
+
+@pytest.mark.parametrize("crossover_type,expected_prob", [("random", 0.8), ("waypoints", 0.5)])
+def test_crossover_factory_orchestrator_prob(isofuel_single_route_config, constraint_list, crossover_type,
+                                             expected_prob):
+    """The orchestrator's prob is the one pymoo applies, so it has to carry the configured crossover probability."""
+    isofuel_single_route_config.GENETIC_CROSSOVER_TYPE = crossover_type
+    isofuel_single_route_config.GENETIC_CROSSOVER_PATCHER = "gcr"
+    crossover = CrossoverFactory.get_crossover(isofuel_single_route_config, constraint_list)
+
+    assert crossover.prob.value == pytest.approx(expected_prob)
+
+
+def test_random_crossover_applied_rate(isofuel_single_route_config, constraint_list, monkeypatch):
+    """Share of offspring produced by the "random" crossover matches the configured probability of 0.8."""
+    isofuel_single_route_config.GENETIC_CROSSOVER_TYPE = "random"
+    isofuel_single_route_config.GENETIC_CROSSOVER_PATCHER = "gcr"
+    crossover = CrossoverFactory.get_crossover(isofuel_single_route_config, constraint_list)
+
+    def marking_do(problem, X, **kw):
+        Y = np.empty_like(X)
+        for k in np.ndindex(X.shape):
+            Y[k] = X[k].copy()
+            Y[k][:, 2] = -1.  # marks offspring that were produced by crossover
+        return Y
+
+    monkeypatch.setattr(crossover, "_do", marking_do)
+
+    n_matings = 2000
+    route = np.column_stack([np.linspace(54, 56, 12), np.linspace(5, 8, 12), np.full(12, 6.)])
+    X = np.empty((2 * n_matings, 1), dtype=object)
+    for i in range(2 * n_matings):
+        X[i, 0] = route.copy()
+
+    class DummyProblem:
+        n_var = 1
+
+    offspring = crossover.do(DummyProblem(), Population.new(X=X), np.arange(2 * n_matings).reshape(n_matings, 2),
+                             random_state=np.random.default_rng(1))
+    share = np.mean([ind.X[0][0, 2] == -1. for ind in offspring])
+
+    assert share == pytest.approx(0.8, abs=0.03)
