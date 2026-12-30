@@ -207,6 +207,10 @@ class TwoPointCrossover(OffspringRejectionCrossover):
 class RandomizedCrossoversOrchestrator(CrossoverBase):
     """Randomly selects one of the provided crossovers during every call of ``_do``.
 
+    The crossover probability is the ``prob`` of the orchestrator itself: pymoo applies ``prob`` in
+    ``Crossover.do()``, while the orchestrator calls the ``_do`` method of the selected operator directly. The
+    ``prob`` of the operators in ``opts`` is therefore not used.
+
     :param opts: List of Crossover operators.
     :type opts: list[Crossover]
     """
@@ -363,6 +367,7 @@ class CrossoverFactory:
             logger.debug('Setting crossover type of genetic algorithm to "random".')
             return RandomizedCrossoversOrchestrator(
                 config=config,
+                prob=.8,
                 opts=[
                     TwoPointCrossover(
                         config=config,
