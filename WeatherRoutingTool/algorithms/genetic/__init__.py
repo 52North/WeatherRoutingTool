@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from astropy import units as u
+from matplotlib.lines import Line2D
 from matplotlib.ticker import ScalarFormatter
 from pymoo.algorithms.moo.nsga2 import NSGA2
 from pymoo.core.result import Result
@@ -24,6 +25,12 @@ from WeatherRoutingTool.algorithms.genetic.mutation import MutationFactory
 from WeatherRoutingTool.algorithms.genetic.repair import RepairFactory
 from WeatherRoutingTool.algorithms.genetic.problem import RoutingProblem
 from WeatherRoutingTool.algorithms.genetic import utils
+from WeatherRoutingTool.utils.errors import (
+    WRTConfigError,
+    GeneticInitialPopulationError,
+    GeneticMCDMError,
+    GeneticOptimisationError,
+)
 
 from WeatherRoutingTool.algorithms.routingalg import RoutingAlg
 from WeatherRoutingTool.constraints.constraints import ConstraintsList
@@ -72,8 +79,8 @@ class Genetic(RoutingAlg):
             wt: WeatherCond,
             constraints_list: ConstraintsList,
             verbose=False
-    ):
-        """Main routing execution function
+    ) -> RouteParams:
+        """Main routing execution function. Errors are raised as exceptions.
 
         :param boat: Boat config
         :type boat: Boat
@@ -83,8 +90,9 @@ class Genetic(RoutingAlg):
         :type constraints_list: ConstraintsList
         :param verbose: Verbosity setting for logs
         :type verbose: Optional[bool]
+        :return: best-compromise route
+        :rtype: RouteParams
         """
-
         plt.set_loglevel(level='warning')  # deactivate matplotlib debug messages if debug mode activated
         seed = None
         if self.config.GENETIC_RANDOM_SEED:
@@ -123,7 +131,7 @@ class Genetic(RoutingAlg):
             res=res_minimize,
             problem=problem, )
 
-        return res_terminate, 9
+        return res_terminate
 
     def optimize(
             self,
@@ -160,8 +168,16 @@ class Genetic(RoutingAlg):
             verbose=True,
             seed=seed)
 
+        if self.figure_path is not None:
+            self.init_coverage_plots()
+
         while algorithm.has_next():
             algorithm.next()
+            if self.figure_path is not None:
+                self.plot_population(algorithm.pop.get('X'), algorithm.n_gen - 1)
+                self.plot_speed(algorithm.pop.get('X'), algorithm.n_gen - 1)
+                self.plot_coverage(algorithm.pop.get('X'))
+                self.plot_speed_coverage(algorithm.pop.get('X'))
 
         # print statistics
         res = algorithm.result()
@@ -203,7 +219,10 @@ class Genetic(RoutingAlg):
         """Genetic Algorithm termination procedures"""
 
         super().terminate()
-        self.consistency_check(res, problem)
+        try:
+            self.consistency_check(res, problem)
+        except AssertionError:
+            raise GeneticOptimisationError("Consistency check failed. Potential memory issue.")
 
         # mcdm = MCDM.RMethod(self.objectives)
         mcdm = MCDM.PymoosASF(self.objectives)
@@ -225,10 +244,11 @@ class Genetic(RoutingAlg):
             logger.info(f"Writing figures to {self.figure_path}")
 
             self.plot_running_metric(res)
-            self.plot_population_per_generation(res, best_route)
-            self.plot_speed_per_generation(res, best_route)
+            self.plot_population(res.pop.get('X'), self.n_generations, best_route)
+            self.plot_speed(res.pop.get('X'), self.n_generations, best_route)
             self.plot_convergence(res)
-            self.plot_coverage(res, best_route)
+            self.plot_coverage(pop_X=None, best_route=best_route)
+            self.plot_speed_coverage(pop_X=None, best_route=best_route)
             self.plot_objective_space(filtered_solutions, best_index)
 
         lats = best_route[:, 0]
@@ -373,173 +393,233 @@ class Genetic(RoutingAlg):
         plt.cla()
         plt.close()
 
-    def plot_speed_per_generation(self, res, best_route) -> None:
-        """Plot line diagrams of speed vs. travel distance for each individual in one generation.
+    def plot_speed(self, pop_X, igen, best_route=None) -> None:
+        """Plot speed vs. travel distance for each individual of one generation.
 
-        :param res: Result of GA minimization
-        :type res: pymoo.core.result.Result
-        :param best_route: Optimum route
+        :param pop_X: population of one generation
+        :type pop_X: np.ndarray
+        :param igen: Generation index (starting at 0)
+        :type igen: int
+        :param best_route: best route; only plotted if not None
         :type best_route: np.ndarray
         """
-        history = res.history
-
-        for igen in range(len(history)):
-            plt.clf()
-            plt.close('all')
-
-            fig, ax = plt.subplots(figsize=graphics.get_standard('fig_size'))
-            plt.rcParams['font.size'] = graphics.get_standard('font_size')
-
-            last_pop = history[igen].pop.get('X')
-            objs = []
-            for iroute in range(0, last_pop.shape[0]):
-                hist_values = utils.get_hist_values_from_route(last_pop[iroute, 0], self.departure_time)
-
-                lower_bin_boundaries = (hist_values["bin_centres"] - 0.5 * hist_values["bin_widths"]) / 1000
-                new_line = plt.step(
-                    lower_bin_boundaries,
-                    hist_values["bin_contents"],
-                    where='mid',
-                    linewidth=2,
-                    color="blue",
-                    alpha=0.3,
-                )
-
-                objs.append(new_line)
-
-            if igen == (self.n_generations - 1):
-                hist_values_best_route = utils.get_hist_values_from_route(best_route, self.departure_time)
-                lower_bin_boundaries = (hist_values_best_route["bin_centres"] - 0.5 * hist_values_best_route[
-                    "bin_widths"]) / 1000
-                plt.step(
-                    lower_bin_boundaries,
-                    hist_values_best_route["bin_contents"],
-                    where='mid',
-                    linewidth=2,
-                    color="red",
-                )
-
-            left, right = plt.xlim()
-            ax.set_xlim(-100, right)
-            ax.set_ylim(0, 10)
-
-            plt.ylabel("speed (m/s)")
-            plt.xlabel('travel distance (km)')
-            plt.xticks()
-            plt.tight_layout()
-            ax.legend()
-
-            figname = f"genetic_algorithm_speed {igen:02}.png"
-            plt.savefig(os.path.join(self.figure_path, figname))
-            plt.close(fig)
-
-    def plot_population_per_generation(self, res, best_route):
-        """Plot routes for each individual in one generation on a map.
-
-        :param res: Result of GA minimization
-        :type res: pymoo.core.result.Result
-        :param best_route: Optimum route
-        :type best_route: np.ndarray
-        """
-        input_crs = ccrs.PlateCarree()
-        history = res.history
+        plt.rcParams['font.size'] = graphics.get_standard('font_size')
         fig, ax = plt.subplots(figsize=graphics.get_standard('fig_size'))
-        route_lc = None
 
-        for igen in range(len(history)):
-            plt.rcParams['font.size'] = graphics.get_standard('font_size')
-            figtitlestr = 'Population of Generation ' + str(igen + 1)
+        for iroute in range(0, pop_X.shape[0]):
+            hist_values = utils.get_speed_values_from_route(pop_X[iroute, 0], self.departure_time)
 
-            ax.remove()
+            lower_bin_boundaries = (hist_values["bin_centres"] - 0.5 * hist_values["bin_widths"]) / 1000
+            ax.step(
+                lower_bin_boundaries,
+                hist_values["bin_contents"],
+                where='mid',
+                linewidth=2,
+                color="blue",
+                alpha=0.3,
+            )
 
-            fig, ax = graphics.generate_basemap(
-                map_coords=self.default_map.get_var_tuple(),
-                depth=None,
-                start=self.start,
-                finish=self.finish,
-                title=figtitlestr,
-                show_depth=False, )
+        if best_route is not None:
+            hist_values_best_route = utils.get_speed_values_from_route(best_route, self.departure_time)
+            lower_bin_boundaries = (hist_values_best_route["bin_centres"] - 0.5 * hist_values_best_route[
+                "bin_widths"]) / 1000
+            ax.step(
+                lower_bin_boundaries,
+                hist_values_best_route["bin_contents"],
+                where='mid',
+                linewidth=2,
+                color="red",
+            )
 
-            last_pop = history[igen].pop.get('X')
+        left, right = ax.get_xlim()
+        ax.set_xlim(-100, right)
+        ax.set_ylim(0, 10)
 
-            marker_kw = dict(
-                marker="o",
-                markersize=3,
-                markerfacecolor="gold",
-                markeredgecolor="black", )
+        ax.set_ylabel("speed (m/s)")
+        ax.set_xlabel('travel distance (km)')
+        plt.tight_layout()
+        ax.legend()
 
-            for iroute in range(0, last_pop.shape[0]):
-                if iroute == 0:
-                    ax.plot(
-                        last_pop[iroute, 0][:, 1],
-                        last_pop[iroute, 0][:, 0],
-                        # **(marker_kw if igen != self.n_generations - 1 else {}),
-                        color="firebrick",
-                        label=f"full population [{last_pop.shape[0]}]",
-                        linewidth=0,
-                        transform=input_crs)
+        figname = f"genetic_algorithm_speed {igen:02}.png"
+        plt.savefig(os.path.join(self.figure_path, figname))
+        plt.close(fig)
 
-                else:
-                    ax.plot(
-                        last_pop[iroute, 0][:, 1],
-                        last_pop[iroute, 0][:, 0],
-                        # **(marker_kw if igen != self.n_generations - 1 else {}),
-                        color="firebrick",
-                        linewidth=0,
-                        transform=input_crs)
+    def plot_population(self, pop_X, igen, best_route=None):
+        """Plot routes for each individual of one generation on a map.
 
-                route_lc = graphics.get_route_lc(last_pop[iroute, 0])
-                ax.add_collection(route_lc)
-
-            if igen == (self.n_generations - 1):
-                ax.plot(
-                    best_route[:, 1],
-                    best_route[:, 0],
-                    **marker_kw,
-                    color="blue",
-                    label="best route",
-                    transform=input_crs
-                )
-            cbar = fig.colorbar(route_lc, ax=ax, orientation='vertical', pad=0.15, shrink=0.7)
-            cbar.set_label('Geschwindigkeit ($m/s$)')
-            plt.tight_layout()
-            ax.legend()
-
-            figname = f"genetic_algorithm_generation {igen:02}.png"
-            plt.savefig(os.path.join(self.figure_path, figname))
-
-    def plot_coverage(self, res, best_route):
-        history = res.history
+        :param pop_X: population of one generation
+        :type pop_X: np.ndarray
+        :param igen: Generation index (starting at 0)
+        :type igen: int
+        :param best_route: best route; only plotted if not None
+        :type best_route: np.ndarray
+        """
         input_crs = ccrs.PlateCarree()
+        plt.rcParams['font.size'] = graphics.get_standard('font_size')
+        figtitlestr = 'Population of Generation ' + str(igen)
 
-        # Create an empty plot
         fig, ax = graphics.generate_basemap(
+            map_coords=self.default_map.get_var_tuple(),
+            depth=None,
+            start=self.start,
+            finish=self.finish,
+            title=figtitlestr,
+            show_depth=False, )
+
+        marker_kw = dict(
+            marker="o",
+            markersize=3,
+            markerfacecolor="gold",
+            markeredgecolor="black", )
+
+        route_lc = None
+        for iroute in range(0, pop_X.shape[0]):
+            ax.plot(
+                pop_X[iroute, 0][:, 1],
+                pop_X[iroute, 0][:, 0],
+                color="firebrick",
+                label=f"full population [{pop_X.shape[0]}]" if iroute == 0 else None,
+                linewidth=0,
+                transform=input_crs)
+
+            route_lc = graphics.get_route_lc(pop_X[iroute, 0])
+            ax.add_collection(route_lc)
+
+        if best_route is not None:
+            ax.plot(
+                best_route[:, 1],
+                best_route[:, 0],
+                **marker_kw,
+                color="blue",
+                label="best route",
+                transform=input_crs
+            )
+        cbar = fig.colorbar(route_lc, ax=ax, orientation='vertical', pad=0.15, shrink=0.7)
+        cbar.set_label('Geschwindigkeit ($m/s$)')
+        plt.tight_layout()
+        ax.legend()
+
+        figname = f"genetic_algorithm_generation {igen:02}.png"
+        plt.savefig(os.path.join(self.figure_path, figname))
+        plt.close(fig)
+
+    def init_coverage_plots(self):
+        """Generate the base maps for the coverage plots.
+
+        The figures are kept open and filled generation by generation via ``plot_coverage`` and `plot_speed_coverage``.
+        """
+        plt.rcParams['font.size'] = graphics.get_standard('font_size')
+
+        self.coverage_fig, self.coverage_ax = graphics.generate_basemap(
             map_coords=self.default_map.get_var_tuple(),
             depth=None,
             start=self.start,
             finish=self.finish,
             show_depth=False, )
 
-        for igen in range(len(history)):
-            last_pop = history[igen].pop.get('X')
+        self.speed_coverage_fig, self.speed_coverage_ax = plt.subplots(figsize=graphics.get_standard('fig_size'))
+        ax = self.speed_coverage_ax
+        ax.set_ylim(4.5, 7.5)
+        ax.set_ylabel("speed (m/s)")
+        ax.set_xlabel('travel distance (km)')
 
-            for iroute in range(0, last_pop.shape[0]):
-                lats = last_pop[iroute, 0][:, 0]
-                lons = last_pop[iroute, 0][:, 1]
-                ax.plot(lons, lats, color="blue", linestyle='-', linewidth=1, transform=input_crs, alpha=0.2)
+    def plot_coverage(self, pop_X=None, best_route=None):
+        """Overlay routes on the spatial coverage plot and save the current state of the figure on a temporary plot.
 
-        ax.plot(best_route[:, 1], best_route[:, 0], color="red", label="best route", transform=input_crs)
-        legend = plt.legend(title="routes", loc="upper left")
+        Routes of all previously plotted generations remain on the map such that the figure shows
+        all routes that have been considered so far. If ``best_route`` is provided, it is added to the
+        map, the final figure is written to 'spatial_coverage.png' and the figure is closed.
+
+        :param pop_X: population of one generation
+        :type pop_X: np.ndarray
+        :param best_route: best route; only plotted if not None
+        :type best_route: np.ndarray
+        """
+        input_crs = ccrs.PlateCarree()
+        fig, ax = self.coverage_fig, self.coverage_ax
+
+        if pop_X is not None:
+            for iroute in range(0, pop_X.shape[0]):
+                lats = pop_X[iroute, 0][:, 0]
+                lons = pop_X[iroute, 0][:, 1]
+                ax.plot(lons, lats, color=graphics.get_str_color(0), linestyle='-', linewidth=1, transform=input_crs,
+                        alpha=0.2)
+
+        if best_route is not None:
+            ax.plot(best_route[:, 1], best_route[:, 0], color=graphics.get_str_color(1), linewidth=3,
+                    linestyle="dashed", label="final route", transform=input_crs)
+
+        population_handle = Line2D([], [], color=graphics.get_str_color(0), linewidth=1,
+                                   label="population (all generations)")
+        handles, labels = ax.get_legend_handles_labels()
+        legend = ax.legend(handles=[population_handle] + handles, loc="upper left")
         legend.get_frame().set_alpha(1)
 
-        figname = "spatial_coverage.png"
-        plt.savefig(os.path.join(self.figure_path, figname))
+        if best_route is not None:
+            figname = "spatial_coverage.png"
+        else:
+            figname = "spatial_coverage_temp.png"
+        fig.savefig(os.path.join(self.figure_path, figname))
+
+        if best_route is not None:
+            plt.close(fig)
+
+    def plot_speed_coverage(self, pop_X=None, best_route=None):
+        """Overlay speed vs. travel distance on coverage plot and save current state of the figure on a temporary plot.
+
+        Speed profiles of all previously plotted generations remain in the diagram such that the figure shows
+        all routes that have been considered so far. If ``best_route`` is provided, it is added to the
+        diagram, the final figure is written to 'speed_coverage.png' and the figure is closed.
+
+        :param pop_X: population of one generation
+        :type pop_X: np.ndarray
+        :param best_route: best route; only plotted if not None
+        :type best_route: np.ndarray
+        """
+        fig, ax = self.speed_coverage_fig, self.speed_coverage_ax
+
+        if pop_X is not None:
+            for iroute in range(0, pop_X.shape[0]):
+                hist_values = utils.get_speed_values_from_route(pop_X[iroute, 0], self.departure_time)
+                lower_bin_boundaries = (hist_values["bin_centres"] - 0.5 * hist_values["bin_widths"]) / 1000
+                ax.step(lower_bin_boundaries, hist_values["bin_contents"], where='mid',
+                        color=graphics.get_str_color(0), linewidth=1, alpha=0.2)
+
+        if best_route is not None:
+            hist_values_best_route = utils.get_speed_values_from_route(best_route, self.departure_time)
+            lower_bin_boundaries = (hist_values_best_route["bin_centres"] - 0.5 * hist_values_best_route[
+                "bin_widths"]) / 1000
+            ax.step(lower_bin_boundaries, hist_values_best_route["bin_contents"], where='mid',
+                    color=graphics.get_str_color(1), linewidth=3, linestyle="dashed", label="final route")
+
+        # re-enable autoscaling as set_xlim of the previous call deactivates it
+        ax.autoscale(enable=True, axis='x')
+        left, right = ax.get_xlim()
+        ax.set_xlim(-100, right)
+
+        population_handle = Line2D([], [], color=graphics.get_str_color(0), linewidth=1,
+                                   label="population (all generations)")
+        handles, labels = ax.get_legend_handles_labels()
+        ax.legend(handles=[population_handle] + handles, loc="upper left", frameon=False)
+        fig.tight_layout()
+
+        if best_route is not None:
+            figname = "speed_coverage.png"
+        else:
+            figname = "speed_coverage_temp.png"
+        fig.savefig(os.path.join(self.figure_path, figname))
+
+        if best_route is not None:
+            plt.close(fig)
 
     def plot_convergence(self, res):
         """Plot the convergence curve (best objective value per generation)."""
 
         best_f = []
         is_initialised = False
+
+        if self.n_objs < 2:
+            return
 
         for algorithm in res.history:
             F = algorithm.pop.get('F')

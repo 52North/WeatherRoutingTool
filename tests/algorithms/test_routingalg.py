@@ -1,13 +1,12 @@
 import numpy as np
 
-import tests.basic_test_func as basic_test_func
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
 
 #
 # test whether ship parameters for current routing step are correctly merged to previous arrays
 #
-def test_update_ship_params():
+def test_update_ship_params(isofuel_algorithm):
     fuel = np.array([[0, 1, 2], [0.1, 1.1, 2.1], [0.2, 1.2, 2.2]])
     power = np.array([[3, 4, 5], [3.1, 4.1, 5.1], [3.2, 4.2, 5.2]])
     rpm = np.array([[5, 6, 7], [5.1, 6.1, 7.1], [5.2, 6.2, 7.2]])
@@ -70,9 +69,8 @@ def test_update_ship_params():
                            salinity=salinity_single, water_temperature=water_temperature_single,
                            status=status_single, message=message_single)
 
-    ra = basic_test_func.create_dummy_IsoFuel_object()
-    ra.shipparams_per_step = sp
-    ra.update_shipparams(sp_single)
+    isofuel_algorithm.shipparams_per_step = sp
+    isofuel_algorithm.update_shipparams(sp_single)
 
     # fuel_test = np.array([[0.01, 0.02, 0.03], [0, 1, 2], [0.1, 1.1, 2.1], [0.2, 1.2, 2.2]])
     power_test = np.array([[1.01, 1.02, 1.03], [3, 4, 5], [3.1, 4.1, 5.1], [3.2, 4.2, 5.2]])
@@ -98,24 +96,24 @@ def test_update_ship_params():
     message_test = np.array([['OK', 'OK', 'OK'], ['OK', 'OK', 'Error'], ['OK', 'Error', 'Error'],
                              ['OK', 'Error', 'OK']])
 
-    assert np.array_equal(power_test, ra.shipparams_per_step.get_power())
-    assert np.array_equal(rpm_test, ra.shipparams_per_step.get_rpm())
-    assert np.array_equal(speed_test, ra.shipparams_per_step.get_speed())
-    assert np.array_equal(rcalm_test, ra.shipparams_per_step.get_rcalm())
-    assert np.array_equal(rwind_test, ra.shipparams_per_step.get_rwind())
-    assert np.array_equal(rshallow_test, ra.shipparams_per_step.get_rshallow())
-    assert np.array_equal(rroughness_test, ra.shipparams_per_step.get_rroughness())
-    assert np.array_equal(rwaves_test, ra.shipparams_per_step.get_rwaves())
-    assert np.array_equal(wave_height_test, ra.shipparams_per_step.get_wave_height())
-    assert np.array_equal(wave_direction_test, ra.shipparams_per_step.get_wave_direction())
-    assert np.array_equal(wave_period_test, ra.shipparams_per_step.get_wave_period())
-    assert np.array_equal(u_currents_test, ra.shipparams_per_step.get_u_currents())
-    assert np.array_equal(v_currents_test, ra.shipparams_per_step.get_v_currents())
-    assert np.array_equal(u_wind_speed_test, ra.shipparams_per_step.get_u_wind_speed())
-    assert np.array_equal(v_wind_speed_test, ra.shipparams_per_step.get_v_wind_speed())
-    assert np.array_equal(pressure_test, ra.shipparams_per_step.get_pressure())
-    assert np.array_equal(air_temperature_test, ra.shipparams_per_step.get_air_temperature())
-    assert np.array_equal(salinity_test, ra.shipparams_per_step.get_salinity())
-    assert np.array_equal(water_temperature_test, ra.shipparams_per_step.get_water_temperature())
-    assert np.array_equal(status_test, ra.shipparams_per_step.get_status())
-    assert np.array_equal(message_test, ra.shipparams_per_step.get_message())
+    assert np.array_equal(power_test, isofuel_algorithm.shipparams_per_step.get_power())
+    assert np.array_equal(rpm_test, isofuel_algorithm.shipparams_per_step.get_rpm())
+    assert np.array_equal(speed_test, isofuel_algorithm.shipparams_per_step.get_speed())
+    assert np.array_equal(rcalm_test, isofuel_algorithm.shipparams_per_step.get_rcalm())
+    assert np.array_equal(rwind_test, isofuel_algorithm.shipparams_per_step.get_rwind())
+    assert np.array_equal(rshallow_test, isofuel_algorithm.shipparams_per_step.get_rshallow())
+    assert np.array_equal(rroughness_test, isofuel_algorithm.shipparams_per_step.get_rroughness())
+    assert np.array_equal(rwaves_test, isofuel_algorithm.shipparams_per_step.get_rwaves())
+    assert np.array_equal(wave_height_test, isofuel_algorithm.shipparams_per_step.get_wave_height())
+    assert np.array_equal(wave_direction_test, isofuel_algorithm.shipparams_per_step.get_wave_direction())
+    assert np.array_equal(wave_period_test, isofuel_algorithm.shipparams_per_step.get_wave_period())
+    assert np.array_equal(u_currents_test, isofuel_algorithm.shipparams_per_step.get_u_currents())
+    assert np.array_equal(v_currents_test, isofuel_algorithm.shipparams_per_step.get_v_currents())
+    assert np.array_equal(u_wind_speed_test, isofuel_algorithm.shipparams_per_step.get_u_wind_speed())
+    assert np.array_equal(v_wind_speed_test, isofuel_algorithm.shipparams_per_step.get_v_wind_speed())
+    assert np.array_equal(pressure_test, isofuel_algorithm.shipparams_per_step.get_pressure())
+    assert np.array_equal(air_temperature_test, isofuel_algorithm.shipparams_per_step.get_air_temperature())
+    assert np.array_equal(salinity_test, isofuel_algorithm.shipparams_per_step.get_salinity())
+    assert np.array_equal(water_temperature_test, isofuel_algorithm.shipparams_per_step.get_water_temperature())
+    assert np.array_equal(status_test, isofuel_algorithm.shipparams_per_step.get_status())
+    assert np.array_equal(message_test, isofuel_algorithm.shipparams_per_step.get_message())

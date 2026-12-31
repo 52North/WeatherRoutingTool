@@ -19,6 +19,7 @@ from shapely.strtree import STRtree
 import WeatherRoutingTool.utils.graphics as graphics
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.routeparams import RouteParams
+from WeatherRoutingTool.utils.errors import WRTConfigError, WRTInternalError, WRTAPIError
 from WeatherRoutingTool.utils.maps import Map
 from WeatherRoutingTool.weather import WeatherCond
 
@@ -57,16 +58,8 @@ class Constraint:
     def check_crossing(self, lat_start, lon_start, lat_end, lon_end, time_start=None):
         pass
 
-    def print_debug(self, message):
-        logger.debug(self.name + str(": ") + str(message))
-
     def print_info(self):
         pass
-
-    def plot_route_in_constraint(self, route: RouteParams, colour, fig, ax):
-        fig, ax = self.plot_constraint(fig, ax)
-        route.plot_route(ax, graphics.get_colour(0), "")
-        return ax
 
     def plot_constraint(self):
         pass
@@ -122,9 +115,6 @@ class NegativeConstraintFromWeather(NegativeContraint):
         NegativeContraint.__init__(self, name)
         self.wt = weather
 
-    def check_weather(self, lat, lon, time):
-        pass
-
 
 class ConstraintPars:
     """
@@ -172,7 +162,7 @@ class ConstraintsListFactory:
         if 'water_depth' in constraints_string_list:
             if ('data_mode' not in kwargs) or ('min_depth' not in kwargs) or ('depthfile' not in kwargs) or (
                     'map_size' not in kwargs):
-                raise ValueError(
+                raise WRTAPIError(
                     'To use the depth constraint module, you need to provide the data mode for the download, '
                     'the boat draught, the map size and the path to the depth file.')
             data_mode = kwargs.get('data_mode')
@@ -189,7 +179,7 @@ class ConstraintsListFactory:
 
         if 'on_map' in constraints_string_list:
             if 'map_size' not in kwargs:
-                raise ValueError('To use the on-map constraint module, you need to providethe map size.')
+                raise WRTAPIError('To use the on-map constraint module, you need to provide the map size.')
             map_size = kwargs.get('map_size')
             on_map = StayOnMap()
             on_map.set_map(map_size.lat1, map_size.lon1, map_size.lat2, map_size.lon2)
@@ -198,8 +188,8 @@ class ConstraintsListFactory:
 
         if 'in_time' in constraints_string_list:
             if 'time_frame' not in kwargs:
-                raise ValueError('To use the in-time constraint module, you need to provide the timeframe '
-                                 'of the weather data.')
+                raise WRTAPIError('To use the in-time constraint module, you need to provide the timeframe '
+                                  'of the weather data.')
             time = kwargs.get('time_frame')
             time_start = time[0]
             time_end = time[1]
@@ -216,7 +206,7 @@ class ConstraintsListFactory:
 
         if 'via_waypoints' in constraints_string_list:
             if 'waypoints' not in kwargs:
-                raise ValueError('To use the waypoints constraint module, you need to provide the waypoints.')
+                raise WRTConfigError('To use the waypoints constraint module, you need to provide the waypoints.')
             waypoints = kwargs.get('waypoints')
             for (lat, lon) in waypoints:
                 wp = PositiveConstraintPoint(lat, lon)
@@ -257,11 +247,6 @@ class ConstraintsList:
         self.neg_dis_size = 0
         self.neg_cont_size = 0
         self.pos_size = 0
-
-    def print_constraints_crossed(self):
-        logger.info("Discarding point as:")
-        for iConst in range(0, len(self.constraints_crossed)):
-            form.print_step(str(self.constraints_crossed[iConst]), 1)
 
     def print_settings(self):
         form.print_line()
@@ -317,19 +302,6 @@ class ConstraintsList:
         start_lat = self.positive_point_dict["lat"][self.current_positive]
         start_lon = self.positive_point_dict["lon"][self.current_positive]
         return start_lat, start_lon
-
-    def shall_I_pass(self, lat, lon, time):
-        is_constrained = [False for i in range(0, lat.shape[1])]
-
-        if self.pars.bCheckCrossing:
-            is_constrained = self.safe_crossing(lat, lon, time)
-        elif self.pars.bCheckEndPoints:
-            is_constrained = self.safe_endpoint(lat, lon, time, is_constrained)
-        if is_constrained.any():
-            self.print_constraints_crossed()
-
-    def split_route(self):
-        pass
 
     def safe_endpoint(self, lat, lon, current_time, is_constrained):
         """
@@ -521,12 +493,9 @@ class ConstraintsList:
             self.neg_cont_size += 1
             return
 
-        raise ValueError(
+        raise WRTAPIError(
             'You chose to add a negetive constraint with option ' + option + '. However only options -discrete- and '
                                                                              '-continuous- are implemented ')
-
-    def check_weather(self):
-        pass
 
 
 class LandCrossing(NegativeContraint):
@@ -578,31 +547,6 @@ class StatusCodeError(NegativeContraint):
         return is_status_error
 
 
-class WaveHeight(NegativeConstraintFromWeather):
-    """
-    Constraint such that the boat can't cross a certain wave hight
-    """
-
-    current_wave_height: np.ndarray
-    max_wave_height: float
-
-    def __init__(self):
-        NegativeContraint.__init__(self, "WaveHeight")
-        self.message += "waves are to high!"
-        # self.resource_type = 0
-        self.current_wave_height = np.array([-99])
-        self.max_wave_height = 10
-
-    def constraint_on_point(self, lat, lon, time):
-        # self.print_debug('checking point: ' + str(lat) + ',' + str(lon))
-        self.check_weather(lat, lon, time)
-        # logger.info('current_wave_height:', self.current_wave_height)
-        return self.current_wave_height > self.max_wave_height
-
-    def print_info(self):
-        logger.info(form.get_log_step("maximum wave height=" + str(self.max_wave_height) + "m", 1))
-
-
 class WaterDepth(NegativeContraint):
     """
     Constraint such that the boat can't cross over a minimal water depth
@@ -631,7 +575,7 @@ class WaterDepth(NegativeContraint):
         elif data_mode == 'from_file':
             self.depth_data = self.load_data_from_file(depth_path)
         else:
-            raise ValueError('Option "' + data_mode + '" not implemented for download of depth data!')
+            raise WRTAPIError('Option "' + data_mode + '" not implemented for download of depth data!')
 
     def load_data_ODC(self, depth_path, product_name, measurements=None):
         """
@@ -653,7 +597,7 @@ class WaterDepth(NegativeContraint):
         dc = datacube.Datacube()
 
         if product_name not in list(dc.list_products().index):
-            raise ValueError(f"{product_name} is not known in the Open Data Cube instance")
+            raise WRTInternalError(f"{product_name} is not known in the Open Data Cube instance")
 
         if measurements is None:
             measurements = list(dc.list_measurements().loc[product_name].index)
@@ -664,7 +608,7 @@ class WaterDepth(NegativeContraint):
                            alias in aliases_per_var]
             for measurement in measurements:
                 if (measurement not in measurements_odc) and (measurement not in aliases_odc):
-                    raise KeyError(f"{measurement} is not a valid measurement for odc product {product_name}")
+                    raise WRTInternalError(f"{measurement} is not a valid measurement for odc product {product_name}")
 
         res_x = 30 / 3600  # 30 arc seconds to degrees
         res_y = 30 / 3600  # 30 arc seconds to degrees
@@ -1056,8 +1000,8 @@ class SeamarkCrossing(ContinuousCheck):
         else:
             query = ["SELECT * FROM " + self.schema + ".nodes "
                                                       f"WHERE ({category_clause} OR tags -> " + tags + ")",
-                     "SELECT *, linestring AS geom FROM " + self.schema + ".ways "
-                     f"WHERE ({category_clause} OR tags -> " + tags + ")"]
+                     "SELECT *, linestring AS geom FROM "
+                     + self.schema + ".ways "f"WHERE ({category_clause} OR tags -> " + tags + ")"]
             logger.debug(query)
         return query
 

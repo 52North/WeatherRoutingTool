@@ -8,6 +8,7 @@ from geovectorslib import geod
 import WeatherRoutingTool.utils.formatting as form
 from WeatherRoutingTool.algorithms.isobased import IsoBased
 from WeatherRoutingTool.routeparams import RouteParams
+from WeatherRoutingTool.utils.errors import IsobasedInternalError, IsobasedPruningError
 
 logger = logging.getLogger('WRT.routingalg')
 
@@ -47,28 +48,6 @@ class IsoFuel(IsoBased):
         """
         time = dist / bs
         return time
-
-    def get_delta_variables(self, boat, wind, bs):
-        """
-        returns fuel (= power) [W], dist [m], delta_time [s], delta_fuel [Ws]
-
-        :param boat: boat object
-        :type boat: Boat
-        :param wind: wind
-        :type wind:
-        :param bs: boat speed
-        :type bs: numeric
-        :return:
-        :rtype: tuple
-        """
-        fuel = boat.get_fuel_per_time(self.get_current_course(), wind)
-        delta_time = self.delta_fuel / fuel
-        dist = self.get_dist(bs, delta_time)
-
-        # print('delta_fuel=' + str(fuel) + ' , delta_time=' + str(delta_time) + ' , dist=' + str(dist))
-        delta_fuel = np.repeat(self.delta_fuel, wind['twa'].shape)
-
-        return delta_time, delta_fuel, dist
 
     def get_delta_variables_netCDF(self, ship_params, bs):
         """
@@ -112,22 +91,10 @@ class IsoFuel(IsoBased):
 
         return delta_time, delta_fuel, dist['s12']
 
-    def determine_timespread(self, delta_time):
-        """TODO: add description
-        _summary_
-
-        :param delta_time: _description_
-        :type delta_time: _type_
-        """
-        stddev = np.std(delta_time)
-        mean = np.mean(delta_time)
-        logger.info('delta_time', delta_time.to('hour'))
-        logger.info('spread of time: ' + str(mean.to('hour')) + '+-' + str(stddev.to('hour')))
-
     def update_time(self):
         delta_time = self.routing_step.delta_time
         if not ((self.full_time_traveled.shape == delta_time.shape) and (self.time.shape == delta_time.shape)):
-            raise ValueError('shapes of delta_time, time and full_time_traveled not matching!')
+            raise IsobasedInternalError('shapes of delta_time, time and full_time_traveled not matching!')
         for i in range(0, self.full_time_traveled.shape[0]):
             self.full_time_traveled[i] += delta_time[i]
             self.time[i] += dt.timedelta(seconds=delta_time[i].value)
@@ -165,4 +132,4 @@ class IsoFuel(IsoBased):
             self.full_time_traveled = self.full_time_traveled[idxs]
             self.time = self.time[idxs]
         except IndexError:
-            raise Exception('Pruned indices running out of bounds.')
+            raise IsobasedInternalError('Pruned indices running out of bounds.')

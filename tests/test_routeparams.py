@@ -5,12 +5,11 @@ from geovectorslib import geod
 import numpy as np
 from astropy import units as u
 
-import tests.basic_test_func as basic_test_func
 from WeatherRoutingTool.routeparams import RouteParams
 from WeatherRoutingTool.ship.shipparams import ShipParams
 
 
-def test_get_acc_variables():
+def test_get_acc_variables(data_dir):
     lats = np.array([40, 50, 60, 70])
     lons = np.array([4, 5, 6, 7])
     fuel_rate = np.array([1.12, 1.13, 1.15]) * u.kg / u.s
@@ -62,8 +61,7 @@ def test_get_acc_variables():
         starttime_per_step=start_time,
         ship_params_per_step=sp
     )
-    dirname = os.path.dirname(__file__)
-    filename = os.path.join(dirname, 'data/min_fuel_route_test.json')
+    filename = os.path.join(data_dir, 'min_fuel_route_test.json')
 
     rp.write_to_geojson(filename)
     rp_test = RouteParams.from_file(filename)
