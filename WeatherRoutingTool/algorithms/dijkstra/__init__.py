@@ -96,8 +96,13 @@ class DijkstraGlobalLandMask(RoutingAlg):
         path = nx.shortest_path(graph, (start_lon, start_lat), (end_lon, end_lat), weight='distance', method=method)
         # path_length = nx.shortest_path_length(graph, (start_lon, start_lat), (end_lon, end_lat), weight='distance', method=method)  # noqa: E501
 
-        path_sub = [path[i] for i in range_including_last_element(path, self.step)]
+        path_indices = list(range_including_last_element(path, self.step))
+        path_sub = [path[i] for i in path_indices]
         lons, lats = list(zip(*path_sub))
+        distance_to_node = np.concatenate(([0.0], np.cumsum([
+            graph.edges[path[i], path[i + 1]]['distance'] for i in range(len(path) - 1)
+        ])))
+        dists_per_step = np.diff(distance_to_node[path_indices]) * u.meter
 
         ship_params = ShipParams(
             speed=np.zeros(len(path_sub)-1) * u.meter/u.second,
@@ -134,7 +139,7 @@ class DijkstraGlobalLandMask(RoutingAlg):
             lats_per_step=lats,
             lons_per_step=lons,
             course_per_step=0,
-            dists_per_step=[0]*len(path_sub),
+            dists_per_step=dists_per_step,
             starttime_per_step=[0]*len(path_sub),
             ship_params_per_step=ship_params,
         )
