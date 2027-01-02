@@ -284,8 +284,7 @@ class WeatherCondEnvAutomatic(WeatherCond):
         :type ds_CMEMS_curr: xarray.Dataset
         :param ds_GFS: GFS atmospheric data
         :type ds_GFS: xarray.Dataset
-        :raises AssertionError: if the CMEMS physics or current data do not contain exactly one time step more than
-            the wave data or if the wave and GFS data have a different number of time steps
+        :raises WRTEnvironmentalDataError: if the datasets have unexpected time step counts or misaligned time axes
         """
         ############################################
         # check time consistency
@@ -295,40 +294,53 @@ class WeatherCondEnvAutomatic(WeatherCond):
         check_dataset_spacetime_consistency(ds_GFS, ds_CMEMS_wave, 'time', 'GFS', 'CMEMS waves')
         check_dataset_spacetime_consistency(ds_GFS, ds_CMEMS_curr, 'time', 'GFS', 'CMEMS currents')
 
-        # hard asserts in case situation changes with respect to expected behaviour
+        # Validate time axes against the expected product grids from read_dataset():
+        # - GFS and CMEMS wave (PT3H-i) are instantaneous on whole hours (:00) with N steps.
+        # - CMEMS physics (PT1H-m, buffered) contains hourly means centered on :30 with N + 1 steps.
+        # - CMEMS currents (PT1H-i, buffered) are instantaneous on whole hours (:00) with N + 1 steps.
         time_wave = ds_CMEMS_wave['time'].to_numpy()
         time_wind = ds_CMEMS_phys['time'].to_numpy()
         time_curr = ds_CMEMS_curr['time'].to_numpy()
         time_GFS = ds_GFS['time'].to_numpy()
 
-        time_wave_sec = np.full(time_wave.shape[0], 0)
-        time_wind_sec = np.full(time_wind.shape[0], 0)
-        time_curr_sec = np.full(time_curr.shape[0], 0)
-        time_GFS_sec = np.full(time_GFS.shape[0], 0)
+        if time_wave.shape[0] + 1 != time_wind.shape[0]:
+            raise WRTEnvironmentalDataError(
+                f'CMEMS physics must contain 1 more time step than CMEMS wave '
+                f'({time_wind.shape[0]} vs {time_wave.shape[0]}).'
+            )
+        if time_wave.shape[0] + 1 != time_curr.shape[0]:
+            raise WRTEnvironmentalDataError(
+                f'CMEMS currents must contain 1 more time step than CMEMS wave '
+                f'({time_curr.shape[0]} vs {time_wave.shape[0]}).'
+            )
+        if time_wave.shape[0] != time_GFS.shape[0]:
+            raise WRTEnvironmentalDataError(
+                f'GFS and CMEMS wave must contain the same number of time steps '
+                f'({time_GFS.shape[0]} vs {time_wave.shape[0]}).'
+            )
 
-        assert time_wave.shape[0] + 1 == time_wind.shape[
-            0]  # CMEMS wave dataset contains 1 more time step than CMEMS physics
-        assert time_wave.shape[0] + 1 == time_curr.shape[
-            0]  # CMEMS current dataset contains 1 more time step than CMEMS physics
-        assert time_wave.shape[0] == time_GFS.shape[0]
+        time_wave_sec = np.array([convert_nptd64_to_ints(t) for t in time_wave], dtype=np.float64)
+        time_wind_sec = np.array([convert_nptd64_to_ints(t) for t in time_wind], dtype=np.float64)
+        time_curr_sec = np.array([convert_nptd64_to_ints(t) for t in time_curr], dtype=np.float64)
+        time_GFS_sec = np.array([convert_nptd64_to_ints(t) for t in time_GFS], dtype=np.float64)
 
-        for itime in range(0, time_wave.shape[0]):
-            time_wave_sec[itime] = convert_nptd64_to_ints(time_wave[itime])
-        time_wave_sec = time_wave_sec - 30 * 60
-        time_wave_sec = np.append(time_wave_sec, time_wave_sec[time_wave_sec.shape[0] - 1] + 3 * 60 * 60)
-        for itime in range(0, time_wind.shape[0]):
-            time_wind_sec[itime] = convert_nptd64_to_ints(time_wind[itime])
-        for itime in range(0, time_curr.shape[0]):
-            time_curr_sec[itime] = convert_nptd64_to_ints(time_curr[itime])
-        for itime in range(0, time_GFS.shape[0]):
-            time_GFS_sec[itime] = convert_nptd64_to_ints(time_GFS[itime])
-        time_GFS_sec = time_GFS_sec - 30 * 60
-        time_GFS_sec = np.append(time_GFS_sec, time_GFS_sec[time_GFS_sec.shape[0] - 1] + 3 * 60 * 60)
+        expected_phys_sec = np.append(time_wave_sec - 30 * 60, time_wave_sec[-1] - 30 * 60 + 3 * 60 * 60)
+        expected_curr_sec = np.append(time_wave_sec, time_wave_sec[-1] + 3 * 60 * 60)
 
-        # FIXME: these lines always throw an error; temporarily comment them until reviewed/fixed
-        # assert np.array_equal(time_wind_sec, time_wave_sec)
-        # assert np.array_equal(time_wind_sec, time_GFS_sec)
-        # assert np.array_equal(time_wind_sec, time_curr_sec)
+        if not np.array_equal(time_GFS_sec, time_wave_sec):
+            raise WRTEnvironmentalDataError(
+                f'GFS timestamps do not match CMEMS wave timestamps: {time_GFS} vs {time_wave}.'
+            )
+        if not np.array_equal(time_wind_sec, expected_phys_sec):
+            raise WRTEnvironmentalDataError(
+                f'CMEMS physics timestamps do not match expected -30 min shifted CMEMS wave grid: '
+                f'{time_wind} vs {expected_phys_sec}.'
+            )
+        if not np.array_equal(time_curr_sec, expected_curr_sec):
+            raise WRTEnvironmentalDataError(
+                f'CMEMS currents timestamps do not match expected CMEMS wave grid: '
+                f'{time_curr} vs {expected_curr_sec}.'
+            )
 
         ############################################
         # check space consistency
